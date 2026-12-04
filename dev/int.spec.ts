@@ -4,6 +4,8 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import { stopTestDb } from './payload.config.js'
+
 let payload: Payload
 
 beforeAll(async () => {
@@ -12,6 +14,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await payload.destroy()
+  await stopTestDb()
 })
 
 describe('dev app', () => {

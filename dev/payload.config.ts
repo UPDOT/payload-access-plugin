@@ -26,6 +26,14 @@ if (!process.env.ROOT_DIR) {
  * Picks the database from TEST_DB: sqlite (default, file dev/test.db), postgres (DATABASE_URL)
  * or mongodb (an in-memory replica set).
  */
+let memoryDB: MongoMemoryReplSet | undefined
+
+/** Stops the in-memory MongoDB started for TEST_DB=mongodb. Call it after payload.destroy(). */
+export const stopTestDb = async (): Promise<void> => {
+  await memoryDB?.stop()
+  memoryDB = undefined
+}
+
 const buildDatabase = async (): Promise<Config['db']> => {
   const kind = process.env.TEST_DB || 'sqlite'
 
@@ -37,7 +45,7 @@ const buildDatabase = async (): Promise<Config['db']> => {
   }
 
   if (kind === 'mongodb') {
-    const memoryDB = await MongoMemoryReplSet.create({
+    memoryDB = await MongoMemoryReplSet.create({
       replSet: { count: 1, dbName: 'payloadmemory' },
     })
     return mongooseAdapter({ ensureIndexes: true, url: `${memoryDB.getUri()}&retryWrites=true` })
