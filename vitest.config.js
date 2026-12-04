@@ -18,6 +18,7 @@ export default defineConfig(() => {
     ],
     test: {
       environment: 'node',
+      fileParallelism: false,
       hookTimeout: 30_000,
       include: ['src/**/*.test.ts', 'dev/**/*.int.spec.ts', 'dev/int.spec.ts'],
       testTimeout: 30_000,

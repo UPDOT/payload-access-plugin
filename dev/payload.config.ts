@@ -12,6 +12,7 @@ import { accessPlugin } from 'payload-access-plugin'
 import sharp from 'sharp'
 import { fileURLToPath } from 'url'
 
+import { accessOptions } from './accessOptions.js'
 import { testEmailAdapter } from './helpers/testEmailAdapter.js'
 import { seed } from './seed.js'
 
@@ -67,7 +68,7 @@ const buildDevConfig = async () => {
     collections: [
       {
         slug: 'users',
-        auth: true,
+        auth: { depth: 1 },
         fields: [],
       },
       {
@@ -118,7 +119,7 @@ const buildDevConfig = async () => {
     onInit: async (payload) => {
       await seed(payload)
     },
-    plugins: [accessPlugin({ enabled: true })],
+    plugins: [accessPlugin(accessOptions)],
     secret: process.env.PAYLOAD_SECRET || 'test-secret_key',
     sharp,
     typescript: {
