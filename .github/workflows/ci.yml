@@ -27,6 +27,7 @@ jobs:
       - run: bun run lint
       - run: bunx prettier --check .
       - run: bun run typecheck
+      - run: bunx tsc --noEmit -p dev/tsconfig.json
 
   test:
     runs-on: ubuntu-latest

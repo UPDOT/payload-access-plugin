@@ -2,7 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import type { NormalizedOptions } from '../options.js'
 
-import { roleGuardrails } from '../hooks/guardrails.js'
+import { roleGuardrails, slugGuard } from '../hooks/guardrails.js'
 import { validatePermissions } from '../schema.js'
 
 export const rolesCollection = (
@@ -20,7 +20,15 @@ export const rolesCollection = (
     admin: { useAsTitle: 'name' },
     fields: [
       { name: 'name', type: 'text', required: true },
-      { name: 'slug', type: 'text', index: true, required: true, unique: true },
+      {
+        name: 'slug',
+        type: 'text',
+        access: { update: () => false },
+        hooks: { beforeValidate: [slugGuard] },
+        index: true,
+        required: true,
+        unique: true,
+      },
       { name: 'description', type: 'textarea' },
       {
         name: 'locked',
@@ -36,7 +44,7 @@ export const rolesCollection = (
       },
     ],
     hooks: roleGuardrails(opts),
-    versions: { drafts: false },
+    versions: { drafts: false, maxPerDoc: 0 },
   }
   return overrides ? overrides(collection) : collection
 }

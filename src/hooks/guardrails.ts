@@ -1,8 +1,11 @@
 import type {
   CollectionBeforeChangeHook,
   CollectionBeforeDeleteHook,
+  CollectionBeforeOperationHook,
   CollectionConfig,
+  FieldHook,
   PayloadRequest,
+  Where,
 } from 'payload'
 
 import { APIError } from 'payload'
@@ -54,9 +57,6 @@ export const roleGuardrails = (opts: NormalizedOptions): CollectionConfig['hooks
     if (originalDoc?.locked) {
       return refuse("This role is locked by the app and can't be changed here.")
     }
-    if (typeof data.slug === 'string' && data.slug !== originalDoc?.slug) {
-      return refuse("The slug of a role can't be changed.")
-    }
     return data
   }
 
@@ -93,7 +93,7 @@ export const roleGuardrails = (opts: NormalizedOptions): CollectionConfig['hooks
 const anotherSuperAdmin = async (
   req: PayloadRequest,
   opts: NormalizedOptions,
-  self: { id: Id; slug: string },
+  exclude: { ids: Id[]; slug: string },
 ): Promise<boolean> => {
   for (const slug of opts.usersSlugs) {
     let page = 1
@@ -105,7 +105,9 @@ const anotherSuperAdmin = async (
         overrideAccess: true,
         page,
         req,
-        ...(slug === self.slug ? { where: { id: { not_equals: self.id } } } : {}),
+        ...(slug === exclude.slug && exclude.ids.length > 0
+          ? { where: { id: { not_in: exclude.ids } } }
+          : {}),
       })
       if (result.docs.some((user) => opts.superAdmin(user))) {
         return true
@@ -119,11 +121,56 @@ const anotherSuperAdmin = async (
   return false
 }
 
+/**
+ * Role-field slug guard: the slug is fixed once created. Runs before field access, which then
+ * makes the field read-only in the admin UI.
+ */
+export const slugGuard: FieldHook = ({ operation, originalDoc, value }) => {
+  if (operation === 'update' && typeof value === 'string' && value !== originalDoc?.slug) {
+    refuse("The slug of a role can't be changed.")
+  }
+  return value
+}
+
+/** True when no user exists yet in any users collection (the create-first-user case). */
+export const noUsersYet = async (req: PayloadRequest, opts: NormalizedOptions) => {
+  for (const slug of opts.usersSlugs) {
+    // find, not count: MongoDB can't run an unfiltered count inside a transaction.
+    const { docs } = await req.payload.find({
+      collection: asCollection(slug),
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+      pagination: false,
+      req,
+    })
+    if (docs.length > 0) {
+      return false
+    }
+  }
+  return true
+}
+
+const NO_SUPER_ADMIN = 'At least one user must keep a super-admin role.'
+
+const holdsSuperAdmin = async (
+  req: PayloadRequest,
+  opts: NormalizedOptions,
+  doc: object,
+  roles: unknown,
+) => opts.superAdmin({ ...doc, roles: await loadRoles(req, opts, idsOf(roles)) })
+
 /** Guardrails on a users collection: default roles and the last super admin. */
 export const userGuardrails = (
   opts: NormalizedOptions,
   slug: string,
-): { beforeChange: CollectionBeforeChangeHook } => ({
+): {
+  beforeChange: CollectionBeforeChangeHook
+  beforeDelete: CollectionBeforeDeleteHook
+  beforeOperation: CollectionBeforeOperationHook
+} => ({
+  // Truly concurrent single-user demotions are a known limitation: each check sees the other
+  // still holding the role. Bulk operations are handled in beforeOperation.
   beforeChange: async ({ data, operation, originalDoc, req }) => {
     if (operation === 'create') {
       if (idsOf(data.roles).length === 0 && opts.defaultRoles.length > 0) {
@@ -143,23 +190,86 @@ export const userGuardrails = (
     if (operation !== 'update' || !originalDoc || data.roles === undefined) {
       return data
     }
-    const before = idsOf(originalDoc.roles)
-    const after = idsOf(data.roles)
-    if (sameIds(before, after)) {
+    if (sameIds(idsOf(originalDoc.roles), idsOf(data.roles))) {
       return data
     }
-    const wasSuper = opts.superAdmin({
-      ...originalDoc,
-      roles: await loadRoles(req, opts, before),
-    })
-    const stillSuper = opts.superAdmin({ ...originalDoc, roles: await loadRoles(req, opts, after) })
     if (
-      wasSuper &&
-      !stillSuper &&
-      !(await anotherSuperAdmin(req, opts, { id: originalDoc.id, slug }))
+      (await holdsSuperAdmin(req, opts, originalDoc, originalDoc.roles)) &&
+      !(await holdsSuperAdmin(req, opts, originalDoc, data.roles)) &&
+      !(await anotherSuperAdmin(req, opts, { slug, ids: [originalDoc.id] }))
     ) {
-      refuse('At least one user must keep a super-admin role.')
+      refuse(NO_SUPER_ADMIN)
     }
     return data
+  },
+
+  beforeDelete: async ({ id, req }) => {
+    const doc = await req.payload.findByID({
+      id,
+      collection: asCollection(slug),
+      depth: 0,
+      overrideAccess: true,
+      req,
+    })
+    if (
+      (await holdsSuperAdmin(req, opts, doc, (doc as { roles?: unknown }).roles)) &&
+      !(await anotherSuperAdmin(req, opts, { slug, ids: [id] }))
+    ) {
+      refuse(NO_SUPER_ADMIN)
+    }
+  },
+
+  // Bulk (where-based) update and delete run per document in parallel transactions, so the
+  // per-document checks cannot see each other. Check the whole affected set up front.
+  beforeOperation: async ({ args, operation, req }) => {
+    const bulk = args as {
+      data?: { roles?: unknown }
+      id?: Id
+      overrideAccess?: boolean
+      where?: Where
+    }
+    if (bulk.id !== undefined || !bulk.where) {
+      return args
+    }
+    let newRoles: unknown
+    if (operation === 'update') {
+      newRoles = bulk.data?.roles
+      // Without access to the field, Payload drops the change.
+      if (newRoles === undefined || (!bulk.overrideAccess && !opts.manageRoles(req.user))) {
+        return args
+      }
+    } else if (operation !== 'delete') {
+      return args
+    }
+    const { docs } = await req.payload.find({
+      collection: asCollection(slug),
+      depth: 0,
+      overrideAccess: true,
+      pagination: false,
+      req,
+      where: bulk.where,
+    })
+    let lost = false
+    for (const doc of docs) {
+      if (await holdsSuperAdmin(req, opts, doc, (doc as { roles?: unknown }).roles)) {
+        lost = true
+        break
+      }
+    }
+    if (!lost) {
+      return args
+    }
+    if (operation === 'update') {
+      const changed = await Promise.all(
+        docs.map((doc) => holdsSuperAdmin(req, opts, doc, newRoles)),
+      )
+      if (changed.some(Boolean)) {
+        return args
+      }
+    }
+    if (!(await anotherSuperAdmin(req, opts, { slug, ids: docs.map((doc) => doc.id) }))) {
+      refuse(NO_SUPER_ADMIN)
+    }
+    return args
   },
 })

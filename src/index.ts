@@ -35,6 +35,8 @@ export const accessPlugin =
         hooks: {
           ...collection.hooks,
           beforeChange: [...(collection.hooks?.beforeChange ?? []), guard.beforeChange],
+          beforeDelete: [...(collection.hooks?.beforeDelete ?? []), guard.beforeDelete],
+          beforeOperation: [...(collection.hooks?.beforeOperation ?? []), guard.beforeOperation],
         },
       }
     })

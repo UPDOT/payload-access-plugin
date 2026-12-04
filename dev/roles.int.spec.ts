@@ -48,6 +48,42 @@ const rolesOf = async (id: number | string) => {
   return (user.roles ?? []).map((r) => (typeof r === 'object' ? r.id : r)).sort()
 }
 
+/**
+ * Runs with exactly `count` fresh super admins. Existing admins are moved to the editor role
+ * meanwhile and restored afterwards, and the fresh ones are removed, so shared data is untouched.
+ */
+const withAdmins = async (count: number, run: (fresh: { id: number }[]) => Promise<void>) => {
+  const adminRole = await roleId('admin')
+  const editorRole = await roleId('editor')
+  const fresh = []
+  for (let i = 0; i < count; i += 1) {
+    fresh.push(await makeUser([adminRole]))
+  }
+  const { docs } = await payload.find({
+    collection: 'users',
+    depth: 0,
+    limit: 1000,
+    pagination: false,
+    where: {
+      and: [{ roles: { contains: adminRole } }, { id: { not_in: fresh.map((u) => u.id) } }],
+    },
+  })
+  const saved = docs.map((doc) => ({ id: doc.id, roles: [...(doc.roles as number[])] }))
+  try {
+    for (const user of saved) {
+      await payload.update({ id: user.id, collection: 'users', data: { roles: [editorRole] } })
+    }
+    await run(fresh)
+  } finally {
+    for (const user of saved) {
+      await payload.update({ id: user.id, collection: 'users', data: { roles: user.roles } })
+    }
+    for (const user of fresh) {
+      await payload.delete({ id: user.id, collection: 'users' }).catch(() => undefined)
+    }
+  }
+}
+
 beforeAll(async () => {
   payload = await getPayload({ config })
 })
@@ -184,38 +220,115 @@ describe('roles', () => {
   test('the last super admin keeps their role', async () => {
     const adminRole = await roleId('admin')
     const editorRole = await roleId('editor')
-    const { docs: admins } = await payload.find({
-      collection: 'users',
-      limit: 100,
-      where: { roles: { contains: adminRole } },
-    })
-    const keeper = admins[0] ?? (await makeUser([adminRole]))
-    // Leave one admin standing by moving the others to editor.
-    for (const other of admins.slice(1)) {
-      await payload.update({ id: other.id, collection: 'users', data: { roles: [editorRole] } })
-    }
-    const acting = await actingAs(keeper.id)
-    await expect(
-      payload.update({
+    await withAdmins(1, async ([keeper]) => {
+      const acting = await actingAs(keeper.id)
+      await expect(
+        payload.update({
+          id: keeper.id,
+          collection: 'users',
+          data: { roles: [editorRole] },
+          overrideAccess: false,
+          user: acting,
+        }),
+      ).rejects.toMatchObject({ message: LAST_ADMIN, status: 403 })
+      expect(await rolesOf(keeper.id)).toEqual([adminRole])
+
+      const second = await makeUser([adminRole])
+      await payload.update({
         id: keeper.id,
         collection: 'users',
         data: { roles: [editorRole] },
         overrideAccess: false,
         user: acting,
-      }),
-    ).rejects.toMatchObject({ message: LAST_ADMIN, status: 403 })
-    expect(await rolesOf(keeper.id)).toEqual([adminRole])
-
-    const second = await makeUser([adminRole])
-    await payload.update({
-      id: keeper.id,
-      collection: 'users',
-      data: { roles: [editorRole] },
-      overrideAccess: false,
-      user: acting,
+      })
+      expect(await rolesOf(keeper.id)).toEqual([editorRole])
+      expect(await rolesOf(second.id)).toEqual([adminRole])
     })
-    expect(await rolesOf(keeper.id)).toEqual([editorRole])
-    expect(await rolesOf(second.id)).toEqual([adminRole])
+  })
+
+  test('a bulk update cannot remove every super admin', async () => {
+    const adminRole = await roleId('admin')
+    const editorRole = await roleId('editor')
+    await withAdmins(2, async ([first, second]) => {
+      const where = { id: { in: [first.id, second.id] } }
+      await expect(
+        payload.update({
+          collection: 'users',
+          data: { roles: [editorRole] },
+          overrideAccess: false,
+          user: await actingAs(first.id),
+          where,
+        }),
+      ).rejects.toMatchObject({ message: LAST_ADMIN, status: 403 })
+      expect(await rolesOf(first.id)).toEqual([adminRole])
+      expect(await rolesOf(second.id)).toEqual([adminRole])
+
+      // One admin left standing is fine.
+      await payload.update({
+        collection: 'users',
+        data: { roles: [editorRole] },
+        overrideAccess: false,
+        user: await actingAs(first.id),
+        where: { id: { equals: second.id } },
+      })
+      expect(await rolesOf(second.id)).toEqual([editorRole])
+    })
+  })
+
+  test('the last super admin cannot be deleted, one by one or in bulk', async () => {
+    const adminRole = await roleId('admin')
+    await withAdmins(1, async ([only]) => {
+      await expect(
+        payload.delete({
+          id: only.id,
+          collection: 'users',
+          overrideAccess: false,
+          user: await actingAs(only.id),
+        }),
+      ).rejects.toMatchObject({ message: LAST_ADMIN, status: 403 })
+      await expect(payload.delete({ id: only.id, collection: 'users' })).rejects.toMatchObject({
+        message: LAST_ADMIN,
+        status: 403,
+      })
+      await expect(
+        payload.delete({ collection: 'users', where: { id: { equals: only.id } } }),
+      ).rejects.toMatchObject({ message: LAST_ADMIN, status: 403 })
+      expect(await rolesOf(only.id)).toEqual([adminRole])
+    })
+    await withAdmins(2, async ([first, second]) => {
+      await expect(
+        payload.delete({
+          collection: 'users',
+          where: { id: { in: [first.id, second.id] } },
+        }),
+      ).rejects.toMatchObject({ message: LAST_ADMIN, status: 403 })
+      const deleted = await payload.delete({ id: second.id, collection: 'users' })
+      expect(deleted.id).toBe(second.id)
+    })
+  })
+
+  test("clients can't set locked on create or update", async () => {
+    const admin = await actingAs((await makeUser([await roleId('admin')])).id)
+    const role = await payload.create({
+      collection: 'roles',
+      data: { name: 'Sneaky', slug: unique('sneaky'), locked: true },
+      overrideAccess: false,
+      user: admin,
+    })
+    expect(role.locked).toBe(false)
+    const updated = await payload.update({
+      id: role.id,
+      collection: 'roles',
+      data: { name: 'Sneaky 2', locked: true },
+      overrideAccess: false,
+      user: admin,
+    })
+    expect(updated.locked).toBe(false)
+    expect(updated.name).toBe('Sneaky 2')
+  })
+
+  test('role versions are all kept', () => {
+    expect(payload.collections.roles.config.versions).toMatchObject({ maxPerDoc: 0 })
   })
 
   test('defaultRoles apply only when none are given', async () => {

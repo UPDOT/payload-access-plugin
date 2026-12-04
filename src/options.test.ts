@@ -2,7 +2,13 @@ import type { CollectionConfig, Config, GlobalConfig } from 'payload'
 
 import { describe, expect, it } from 'vitest'
 
+import type { AccessPluginOptions } from './types.js'
+
 import { normalizeOptions } from './options.js'
+
+/** Options typed against the app's generated slugs; these tests use made-up ones. */
+const norm = (options: unknown, cfg: Config) =>
+  normalizeOptions(options as AccessPluginOptions, cfg)
 
 const collection = (slug: string, extra: Partial<CollectionConfig> = {}): CollectionConfig =>
   ({ slug, fields: [{ name: 'title', type: 'text' }], ...extra }) as CollectionConfig
@@ -54,7 +60,7 @@ const config = {
 
 describe('normalizeOptions', () => {
   it('governs every collection except roles and payload internals by default', () => {
-    const n = normalizeOptions({}, config)
+    const n = norm({}, config)
     expect(Object.keys(n.targets.collections)).toEqual([
       'staff',
       'customers',
@@ -66,7 +72,7 @@ describe('normalizeOptions', () => {
   })
 
   it('also excludes a custom roles slug', () => {
-    const n = normalizeOptions({ roles: { slug: 'staff' } }, config)
+    const n = norm({ roles: { slug: 'staff' } }, config)
     expect(n.targets.collections).not.toHaveProperty('staff')
     expect(n.targets.collections).toHaveProperty('roles')
   })
@@ -74,34 +80,29 @@ describe('normalizeOptions', () => {
   it('supports include and exclude lists for collections and globals', () => {
     expect(
       Object.keys(
-        normalizeOptions({ govern: { collections: { exclude: ['customers'] } } }, config).targets
-          .collections,
+        norm({ govern: { collections: { exclude: ['customers'] } } }, config).targets.collections,
       ),
     ).not.toContain('customers')
     expect(
       Object.keys(
-        normalizeOptions({ govern: { collections: ['posts', 'orders'] } }, config).targets
-          .collections,
+        norm({ govern: { collections: ['posts', 'orders'] } }, config).targets.collections,
       ),
     ).toEqual(['orders', 'posts'])
     expect(
       Object.keys(
-        normalizeOptions({ govern: { collections: { include: ['posts'] } } }, config).targets
-          .collections,
+        norm({ govern: { collections: { include: ['posts'] } } }, config).targets.collections,
       ),
     ).toEqual(['posts'])
+    expect(Object.keys(norm({ govern: { globals: ['nav'] } }, config).targets.globals)).toEqual([
+      'nav',
+    ])
     expect(
-      Object.keys(normalizeOptions({ govern: { globals: ['nav'] } }, config).targets.globals),
-    ).toEqual(['nav'])
-    expect(
-      Object.keys(
-        normalizeOptions({ govern: { collections: true, globals: true } }, config).targets.globals,
-      ),
+      Object.keys(norm({ govern: { collections: true, globals: true } }, config).targets.globals),
     ).toEqual(['site', 'nav', 'footer'])
   })
 
   it('derives actions per collection and global, and scopes custom actions', () => {
-    const n = normalizeOptions(
+    const n = norm(
       {
         actions: [
           { name: 'export', appliesTo: ['orders'], label: 'Export' },
@@ -142,7 +143,7 @@ describe('normalizeOptions', () => {
   })
 
   it('lists named top-level fields, recursing into named groups and tabs', () => {
-    const n = normalizeOptions({}, config)
+    const n = norm({}, config)
     expect(n.targets.fields.posts).toEqual([
       'title',
       'body',
@@ -158,15 +159,14 @@ describe('normalizeOptions', () => {
   })
 
   it('limits or disables field governance', () => {
-    expect(normalizeOptions({ govern: { fields: false } }, config).targets.fields).toEqual({})
+    expect(norm({ govern: { fields: false } }, config).targets.fields).toEqual({})
     expect(
-      normalizeOptions({ govern: { fields: { posts: ['title', 'seo.metaTitle'] } } }, config)
-        .targets.fields,
+      norm({ govern: { fields: { posts: ['title', 'seo.metaTitle'] } } }, config).targets.fields,
     ).toEqual({ posts: ['title', 'seo.metaTitle'] })
   })
 
   it('applies ownership to every collection or only the listed ones', () => {
-    const all = normalizeOptions({ ownership: { field: 'createdBy' } }, config)
+    const all = norm({ ownership: { field: 'createdBy' } }, config)
     expect(all.ownership).toEqual({
       customers: 'createdBy',
       orders: 'createdBy',
@@ -174,7 +174,7 @@ describe('normalizeOptions', () => {
       staff: 'createdBy',
       versioned: 'createdBy',
     })
-    const some = normalizeOptions(
+    const some = norm(
       {
         govern: { collections: ['posts', 'orders'] },
         ownership: { customers: 'x', orders: 'owner' },
@@ -182,22 +182,25 @@ describe('normalizeOptions', () => {
       config,
     )
     expect(some.ownership).toEqual({ orders: 'owner' })
-    expect(normalizeOptions({}, config).ownership).toEqual({})
+    expect(norm({}, config).ownership).toEqual({})
   })
 
   it('defaults superAdmin and manageRoles to false and superAdmin', () => {
-    const n = normalizeOptions({}, config)
+    const n = norm({}, config)
     expect(n.superAdmin({})).toBe(false)
     expect(n.manageRoles({})).toBe(false)
-    const custom = normalizeOptions({ superAdmin: (u) => u?.root === true }, config)
+    const custom = norm(
+      { superAdmin: (u: { root?: boolean } | undefined) => u?.root === true },
+      config,
+    )
     expect(custom.manageRoles({ root: true })).toBe(true)
-    const explicit = normalizeOptions({ manageRoles: () => true }, config)
+    const explicit = norm({ manageRoles: () => true }, config)
     expect(explicit.manageRoles({})).toBe(true)
     expect(explicit.superAdmin({})).toBe(false)
   })
 
   it('fills in scalar defaults', () => {
-    const n = normalizeOptions({}, config)
+    const n = norm({}, config)
     expect(n).toMatchObject({
       admin: { label: 'Access', path: '/access' },
       cacheTtlMs: 30000,
@@ -207,7 +210,7 @@ describe('normalizeOptions', () => {
       seed: [],
       usersSlugs: ['staff'],
     })
-    const o = normalizeOptions(
+    const o = norm(
       {
         admin: { group: 'Admin', label: 'Matrix', path: '/m' },
         cache: { ttlSeconds: 5 },
@@ -222,12 +225,12 @@ describe('normalizeOptions', () => {
       enabled: false,
       usersSlugs: ['a', 'b'],
     })
-    expect(normalizeOptions({ users: 'x' }, config).usersSlugs).toEqual(['x'])
-    expect(normalizeOptions({}, {} as Config).usersSlugs).toEqual(['users'])
+    expect(norm({ users: 'x' }, config).usersSlugs).toEqual(['x'])
+    expect(norm({}, {} as Config).usersSlugs).toEqual(['users'])
   })
 
   it('builds labels for targets, actions and fields', () => {
-    const n = normalizeOptions({ actions: [{ name: 'export', label: 'Export data' }] }, config)
+    const n = norm({ actions: [{ name: 'export', label: 'Export data' }] }, config)
     expect(n.labels.customers).toMatchObject({ kind: 'collection', label: 'Clients' })
     expect(n.labels.orders).toMatchObject({ group: 'Shop', label: 'Orders' })
     expect(n.labels.posts.label).toBe('posts')
