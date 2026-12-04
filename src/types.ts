@@ -1,5 +1,7 @@
 import type { CollectionConfig, CollectionSlug, GlobalSlug } from 'payload'
 
+import type { Lock } from './core/types.js'
+
 type Targets<TSlug extends string> = { exclude?: TSlug[]; include?: TSlug[] } | true | TSlug[]
 
 export type RoleSeed = {
@@ -18,13 +20,7 @@ export type CustomAction = {
   name: string
 }
 
-export type Lock = {
-  action: string
-  roles: '*' | string[]
-  /** A collection or global slug, or '*' for all. */
-  target: string
-  value: 'allow' | 'deny' | 'own'
-}
+export type { Lock }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyUser = any
