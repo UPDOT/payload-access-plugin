@@ -1,39 +1,29 @@
 # payload-access-plugin: editable roles and an access matrix for Payload
 
-Status: draft for approval · 2026-12-04 · first consumer: UPDOT/cambiar (TEACHSIM-38)
+Status: approved · 2026-12-04
 
 ## Why
 
-TEACHSIM-38 asks for collection- and field-level access rules for Admin, Content lead and SME
-author. Today those three roles and every rule are code (`apps/cms/src/access/roles.ts`, used in 7
-files), so adding a role or changing what a role can do needs a developer and a deploy. Your
-partner wants admins to create roles and manage access themselves, in a matrix, with guardrails:
-publishing stays locked to admin and content lead.
+Payload access rules live in code: adding a role or changing what a role can do needs a developer
+and a deploy. This plugin lets admins create roles and manage access themselves, in a matrix, with
+guardrails the app sets in code (for example, publishing locked to a few roles).
 
-They also want it reusable: built as a **separate, public, general-purpose Payload plugin** in
-its own UPDOT repo, like `UPDOT/payload-auth-plugin`, following Payload's current plugin guide,
-and then used in cambiar as one consumer among many. Nothing in the plugin may know about
-cambiar.
+It is a public, general-purpose Payload plugin (MIT, published to npm). Nothing in the plugin knows
+about any particular app.
 
-## Decided by your partner
+## Decisions
 
-- Editable roles with guardrails; publish stays locked to admin and content lead (in cambiar).
-- Build it as a plugin, in a **separate public repo** under UPDOT, MIT, published to npm; cambiar
-  installs it from npm.
+- Editable roles with guardrails set in code.
+- A plugin in its own public repo, MIT, published to npm.
 - First release covers: (1) roles as records, several per user, permissions add up; (2) a matrix
   of collections **and globals** × actions, plus app-defined custom actions; (3) locked roles,
   locked permissions and a super-admin bypass, set in code; (4) field-level read and edit; (5)
   "own records only" scope; (6) wizard, matrix screen, nav items hidden when not allowed, and a
   "my permissions" endpoint. Later: condition builder, multi-tenant roles, time-limited grants.
-- Matrix granularity for cambiar: collection × action (option A).
 - Matrix layout **B**: one screen, rows are collection + action, columns are roles, with filters
   (collection group, "show only differences").
 - Wizard **A**: "+" on the matrix opens a side drawer with five steps (Name · Start from ·
   Permissions · Fields & globals · Review); on finish the new column appears filled in.
-- Cambiar guardrails: admin role locked; only admins manage roles and assign them; the research
-  rules (published versions immutable, Mursion IDs hidden from TLX, drafts never public) stay in
-  code and can't be loosened by the matrix; every role change is versioned and audit-logged;
-  content lead and SME author become editable roles seeded with today's permissions.
 
 ## Goals
 
@@ -49,11 +39,10 @@ cambiar.
 ## Non-goals (first release)
 
 - A condition builder ("where status is X"), multi-tenant roles, time-limited grants.
-- API keys and service accounts (cambiar's TEACHSIM-39 stays separate; the plugin reads whatever
-  `req.user` is).
+- API keys and service accounts (the plugin reads whatever `req.user` is).
 - Payload 4 (the official template now targets 4.0 beta; support it in a later major).
-- Audit logging inside the plugin; apps use their own (cambiar's audit log plugin covers the
-  roles collection).
+- Audit logging inside the plugin; apps use their own (the roles collection is versioned, so an
+  app's audit log can cover it).
 
 ## Anti-goals
 
@@ -64,7 +53,7 @@ cambiar.
 
 ## Constraints
 
-- Payload `^3` peer dependency, tested at least on the version cambiar runs (3.90) and the lowest
+- Payload `^3` peer dependency, tested on the newest 3.x and the lowest
   3.x the builder verifies. Postgres, SQLite and MongoDB adapters all work (the plugin stores
   permissions as JSON on the role).
 - Follows Payload's plugin guide: `npx create-payload-app@latest --template plugin` from the 3.x
@@ -72,25 +61,11 @@ cambiar.
   spread existing collections, globals, hooks, endpoints; await an existing `onInit`; an
   `enabled` option that still adds the schema (so turning it off doesn't drop tables) but skips
   enforcement and screens; exported, documented options type.
-- cambiar rules apply to the cambiar side only: no `overrideAccess` outside seeds and plugins,
-  API contract regenerated, breaking changes labelled, e2e for access changes.
-
-## Approaches considered
-
-| | How | Trade-off |
-|---|---|---|
-| 1 | Roles section inside cambiar | Least work; not reusable. |
-| 2 | One access-policy global holding the whole matrix | Full snapshot per save; concurrent edits overwrite; user roles not referentially checked. |
-| **3 (picked)** | Our own plugin, roles as records (approach 1's model), in a separate repo | Reusable across UPDOT projects and testable on its own; more design up front, admin screens in a library. |
-
-Off-the-shelf plugins were considered and dropped: none we trust to compose with an app's existing
-access and code-level locks. (`payload-rbac-plugin` on npm is a third-party package, so the name differs.)
 
 ## Design: the plugin
 
-**`payload-access-plugin`** on npm and as the repo `UPDOT/payload-access-plugin` (decided by your
-partner). Published from the npm account `sourabpramanik`: GitHub Actions publishes with that
-account's token, stored as a repo secret. Until the first release, cambiar installs from GitHub.
+**`payload-access-plugin`** on npm and as the repo `UPDOT/payload-access-plugin`. GitHub Actions
+publishes to npm with a token stored as a repo secret, with provenance.
 
 ### Options
 
@@ -183,7 +158,7 @@ value: 'allow' | 'deny' | 'own' }`. Locks win over role data.
 
 ### Quality
 
-- Vitest integration tests in `dev/` against Postgres (the cambiar database) and SQLite; the
+- Vitest integration tests in `dev/` against Postgres, SQLite and MongoDB; the
   merge and lock logic unit-tested without Payload.
 - Playwright for the matrix and wizard, including axe.
 - README with a quick start, every option, recipes (publish lock, own drafts, read-only role),
@@ -191,29 +166,7 @@ value: 'allow' | 'deny' | 'own' }`. Locks win over role data.
 - Changesets and a GitHub Actions release to npm with provenance; SemVer, Payload compatibility
   stated per major.
 
-## First consumer: cambiar
-
-This part is built in the cambiar repo after the plugin's first release; it's here so the plugin is designed against a real app.
-
-- Add the plugin from npm (catalog version); `apps/cms` depends on it.
-- Governed: the six framework collections, Media, SCORM packages. Not governed (stay in code):
-  Users, Audit logs, Roles.
-- `superAdmin`: the `admin` role. `manageRoles`: admin. Seeds: `admin` (locked), `content-lead`,
-  `sme-author`, each with today's permissions. Lock: `publish` allowed for admin and content-lead
-  and denied for every other role, on every governed collection.
-- Existing code rules stay and are ANDed: `draftOrPublish`, `preventDeleteOncePublished`,
-  `mursionIdAccess`, media and SCORM upload rules. `roles.ts` keeps `canPublish` (now the publish
-  lock's source) and gains a thin `can()` re-export.
-- Migration: `users.roles` (enum select) becomes a relationship to `roles`; existing values map to
-  the seeded role records. `/api/users` changes shape: `api-breaking` label and a migration note
-  (no consumer reads users).
-- e2e: a role created through the API gets exactly its permissions; publish can't be granted to a
-  new role; an SME author still can't publish; admin can't be edited; matrix and wizard pass axe.
-- Docs: ADR-0010 (roles as data via the plugin), ARCHITECTURE §3, changeset. TEACHSIM-38 done when
-  cambiar runs on the plugin.
-
 ## Left to the builder
 
-Template details (SWC build, lint and format tools from the template), package manager (bun, as
-UPDOT's auth plugin uses), exact JSON schema shape of `permissions`, cache internals, component
+Template details (SWC build, lint and format tools from the template), package manager (bun), exact JSON schema shape of `permissions`, cache internals, component
 structure, help text, and the lowest Payload 3.x version tested.
