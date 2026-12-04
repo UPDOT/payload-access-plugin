@@ -1,6 +1,6 @@
 import type { CollectionConfig, CollectionSlug, GlobalSlug } from 'payload'
 
-import type { Lock } from './core/types.js'
+import type { Lock, RolePermissions } from './core/types.js'
 
 type Targets<TSlug extends string> = { exclude?: TSlug[]; include?: TSlug[] } | true | TSlug[]
 
@@ -8,15 +8,14 @@ export type RoleSeed = {
   description?: string
   locked?: boolean
   name: string
-  /** Stored permissions JSON, keyed by collection or global slug. */
-  permissions?: Record<string, unknown>
+  permissions: RolePermissions
   slug: string
 }
 
 export type CustomAction = {
-  /** Which kind of target the action is shown for. Defaults to both. */
-  appliesTo?: ('collections' | 'globals')[]
-  label?: string
+  /** Governed collection or global slugs the action applies to. Defaults to all of them. */
+  appliesTo?: string[]
+  label: string
   name: string
 }
 
