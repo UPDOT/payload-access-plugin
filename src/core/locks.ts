@@ -1,17 +1,42 @@
-import type { KnownTargets, Lock, ResolvedPermissions, Scope, TargetKind } from './types.js'
+import type {
+  FieldRule,
+  KnownTargets,
+  Lock,
+  ResolvedPermissions,
+  Scope,
+  TargetKind,
+} from './types.js'
 
 import { scopeKey } from './types.js'
 
 const lockScope: Record<Lock['value'], Scope> = { allow: 'all', deny: 'none', own: 'own' }
 
-/** Applies locks in array order on top of role data. Locks win; later locks override earlier ones. */
+/**
+ * Applies locks in array order on top of role data. Locks win; later locks override earlier ones.
+ * Also prunes stale role data (unknown targets, actions, fields), so callers always run
+ * mergeRoles then applyLocks before decide.
+ */
 export const applyLocks = (
   resolved: ResolvedPermissions,
   roleSlugs: string[],
   locks: Lock[],
   targets: KnownTargets,
 ): ResolvedPermissions => {
-  const scopes = new Map(resolved.scopes)
+  const scopes = new Map<string, Scope>()
+  for (const [key, scope] of resolved.scopes) {
+    const [kind, slug, ...rest] = key.split(':')
+    const group = kind === 'collection' ? targets.collections : targets.globals
+    if (group[slug]?.includes(rest.join(':'))) {
+      scopes.set(key, scope)
+    }
+  }
+  const fields = new Map<string, FieldRule>()
+  for (const [key, rule] of resolved.fields) {
+    const [slug, ...rest] = key.split(':')
+    if (targets.fields[slug]?.includes(rest.join(':'))) {
+      fields.set(key, rule)
+    }
+  }
 
   for (const lock of locks) {
     if (lock.roles !== '*' && !lock.roles.some((slug) => roleSlugs.includes(slug))) {
@@ -30,5 +55,5 @@ export const applyLocks = (
     }
   }
 
-  return { ...resolved, scopes }
+  return { ...resolved, custom: new Set(resolved.custom), fields, scopes }
 }

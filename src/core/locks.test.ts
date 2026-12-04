@@ -27,6 +27,26 @@ describe('locks', () => {
     expect(decide(granted, 'collection', 'posts', 'publish')).toBe('all')
   })
 
+  it('returns fresh collections', () => {
+    const out = applyLocks(granted, [], [], targets)
+    expect(out.scopes).not.toBe(granted.scopes)
+    expect(out.fields).not.toBe(granted.fields)
+    expect(out.custom).not.toBe(granted.custom)
+  })
+
+  it('deny applies to a global', () => {
+    const role = mergeRoles([{ globals: { header: { publish: 'all' } } }])
+    const lock: Lock = { action: 'publish', roles: '*', target: 'header', value: 'deny' }
+    const out = applyLocks(role, [], [lock], targets)
+    expect(decide(out, 'global', 'header', 'publish')).toBe('none')
+  })
+
+  it('a lock with no roles applies to nobody', () => {
+    const lock: Lock = { action: 'publish', roles: [], target: 'posts', value: 'deny' }
+    const out = applyLocks(granted, ['editor'], [lock], targets)
+    expect(decide(out, 'collection', 'posts', 'publish')).toBe('all')
+  })
+
   it('allow applies only to the named roles', () => {
     const lock: Lock = { action: 'publish', roles: ['editor'], target: '*', value: 'allow' }
     const other = applyLocks(mergeRoles([]), ['author'], [lock], targets)

@@ -41,4 +41,24 @@ describe('merge', () => {
     expect(mergeRoles([posts('read', 'all')]).superAdmin).toBe(false)
     expect(mergeRoles([]).superAdmin).toBe(false)
   })
+
+  it('a readOnly rule in one role and none in another is undefined', () => {
+    const ro: RolePermissions = { fields: { posts: { title: 'readOnly' } } }
+    expect(fieldRule(mergeRoles([ro, {}]), 'posts', 'title')).toBeUndefined()
+  })
+
+  it('an explicit none merged with an absent action is none', () => {
+    const resolved = mergeRoles([posts('read', 'none'), {}])
+    expect(resolved.scopes.get('collection:posts:read')).toBe('none')
+  })
+
+  it('skips invalid stored scopes and field rules', () => {
+    const bad = {
+      collections: { posts: { read: 'bogus' } },
+      fields: { posts: { title: 'weird' } },
+    } as unknown as RolePermissions
+    const resolved = mergeRoles([bad, posts('read', 'own')])
+    expect(resolved.scopes.get('collection:posts:read')).toBe('own')
+    expect(fieldRule(mergeRoles([bad]), 'posts', 'title')).toBeUndefined()
+  })
 })

@@ -22,7 +22,7 @@ export const mergeRoles = (roles: RolePermissions[]): ResolvedPermissions => {
     ] as const) {
       for (const [slug, actions] of Object.entries(group ?? {})) {
         for (const [action, scope] of Object.entries(actions)) {
-          if (!scope) {
+          if (!scope || !Object.hasOwn(rank, scope)) {
             continue
           }
           const key = scopeKey(kind, slug, action)
@@ -36,6 +36,9 @@ export const mergeRoles = (roles: RolePermissions[]): ResolvedPermissions => {
 
     for (const [slug, paths] of Object.entries(role.fields ?? {})) {
       for (const [path, rule] of Object.entries(paths)) {
+        if (rule !== 'hidden' && rule !== 'readOnly') {
+          continue
+        }
         const key = fieldKey(slug, path)
         fieldRules.set(key, [...(fieldRules.get(key) ?? []), rule])
       }
