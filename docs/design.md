@@ -84,13 +84,13 @@ cambiar.
 | **3 (picked)** | Our own plugin, roles as records (approach 1's model), in a separate repo | Reusable across UPDOT projects and testable on its own; more design up front, admin screens in a library. |
 
 Off-the-shelf plugins were considered and dropped: none we trust to compose with an app's existing
-access and code-level locks. (`payload-rbac-plugin` on npm is a third-party package; see the
-name question below.)
+access and code-level locks. (`payload-rbac-plugin` on npm is a third-party package, so the name differs.)
 
 ## Design: the plugin
 
-Working name **`payload-access-plugin`** (npm name free, pairs with `payload-auth-plugin`), repo
-`UPDOT/payload-access-plugin`. Name to be confirmed.
+**`payload-access-plugin`** on npm and as the repo `UPDOT/payload-access-plugin` (decided by your
+partner). Published from the npm account `sourabpramanik`: GitHub Actions publishes with that
+account's token, stored as a repo secret. Until the first release, cambiar installs from GitHub.
 
 ### Options
 
