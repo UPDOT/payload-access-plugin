@@ -13,8 +13,11 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await payload.destroy()
-  await stopTestDb()
+  try {
+    await payload?.destroy()
+  } finally {
+    await stopTestDb()
+  }
 })
 
 describe('dev app', () => {
