@@ -12,42 +12,45 @@ type Props = {
 
 export const NameStep = ({ clash, draft, labels, onChange, onSlug }: Props) => {
   const id = useId()
+  const empty = draft.name.trim() !== '' && draft.slug === ''
   return (
     <>
-      <div className={styles.field}>
-        <label htmlFor={`${id}-name`}>{labels.name}</label>
+      <label className={styles.field}>
+        <span>{labels.name}</span>
         <input
-          id={`${id}-name`}
+          aria-label={labels.name}
           onChange={(event) => onChange({ name: event.target.value })}
           required
           type="text"
           value={draft.name}
         />
-      </div>
+      </label>
       <div className={styles.field}>
-        <label htmlFor={`${id}-slug`}>{labels.slug}</label>
-        <input
-          aria-describedby={`${id}-slug-hint`}
-          aria-invalid={clash}
-          id={`${id}-slug`}
-          onChange={(event) => onSlug(event.target.value)}
-          required
-          type="text"
-          value={draft.slug}
-        />
-        <p className={clash ? styles.error : styles.hint} id={`${id}-slug-hint`}>
-          {clash ? labels.slugClash : labels.slugHint}
+        <label className={styles.field}>
+          <span>{labels.slug}</span>
+          <input
+            aria-describedby={`${id}-slug-hint`}
+            aria-invalid={clash || empty}
+            aria-label={labels.slug}
+            onChange={(event) => onSlug(event.target.value)}
+            required
+            type="text"
+            value={draft.slug}
+          />
+        </label>
+        <p className={clash || empty ? styles.error : styles.hint} id={`${id}-slug-hint`}>
+          {clash ? labels.slugClash : empty ? labels.slugEmpty : labels.slugHint}
         </p>
       </div>
-      <div className={styles.field}>
-        <label htmlFor={`${id}-description`}>{labels.description}</label>
+      <label className={styles.field}>
+        <span>{labels.description}</span>
         <textarea
-          id={`${id}-description`}
+          aria-label={labels.description}
           onChange={(event) => onChange({ description: event.target.value })}
           rows={3}
           value={draft.description}
         />
-      </div>
+      </label>
     </>
   )
 }

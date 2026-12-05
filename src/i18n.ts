@@ -26,6 +26,7 @@ export type Translations = {
   grantsHeading: string
   hidden: string
   inherit: string
+  loading: string
   locked: string
   lockedByApp: string
   lockedRole: string
@@ -36,6 +37,7 @@ export type Translations = {
   newRole: string
   next: string
   noAccess: string
+  noEditAccess: string
   noGrants: string
   noLongerInApp: string
   none: string
@@ -48,6 +50,7 @@ export type Translations = {
   saveFailed: string
   slug: string
   slugClash: string
+  slugEmpty: string
   slugHint: string
   startBlank: string
   startBlankHint: string
@@ -96,6 +99,7 @@ export const defaultTranslations: Translations = {
   grantsHeading: 'Grants',
   hidden: 'hidden',
   inherit: 'inherit',
+  loading: 'Loading...',
   locked: 'locked',
   lockedByApp: 'Locked by the app',
   lockedRole: 'This role is locked',
@@ -105,6 +109,7 @@ export const defaultTranslations: Translations = {
   newRole: 'New role',
   next: 'Next',
   noAccess: "You don't have access to this page.",
+  noEditAccess: "You can't edit permissions.",
   noGrants: 'No permissions granted.',
   noLongerInApp: 'No longer in the app',
   none: 'none',
@@ -116,6 +121,7 @@ export const defaultTranslations: Translations = {
   saved: 'Saved {count} role(s).',
   saveFailed: 'Could not save {name}: {message}',
   slugClash: 'A role with this slug already exists.',
+  slugEmpty: 'The slug needs at least one letter or number. Type one in the slug field.',
   slugHint: 'Fixed once the role is created.',
   startBlank: 'Blank',
   startBlankHint: 'No access until you grant it.',

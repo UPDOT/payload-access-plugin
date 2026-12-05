@@ -39,6 +39,21 @@ describe('accessPlugin', () => {
     expect(find(out, 'posts')).toBeDefined()
   })
 
+  it('puts only translations in the permissions field clientProps, never locks or targets', () => {
+    const out = accessPlugin({
+      locks: [{ action: 'publish', roles: '*', target: '*', value: 'deny' }],
+      users: 'staff' as never,
+    })(baseConfig())
+    const field = find(out, 'roles').fields.find((f) => 'name' in f && f.name === 'permissions')
+    const component = (
+      field as { admin?: { components?: { Field?: { clientProps?: Record<string, unknown> } } } }
+    ).admin?.components?.Field
+    expect(Object.keys(component?.clientProps ?? {})).toEqual(['labels'])
+    const serialized = JSON.stringify(component)
+    expect(serialized).not.toContain('publish')
+    expect(serialized).not.toContain('posts')
+  })
+
   it('throws a clear error when a users collection is missing', () => {
     expect(() => accessPlugin({ users: 'nope' as never })(baseConfig())).toThrow(
       'payload-access-plugin: the users collection "nope" does not exist in the config.',

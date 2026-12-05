@@ -188,6 +188,8 @@ describe('the new-role helpers', () => {
   test('slugify makes lowercase kebab-case', () => {
     expect(slugify('  Support Agent! ')).toBe('support-agent')
     expect(slugify('Ops_Team  2')).toBe('ops-team-2')
+    expect(slugify('Équipe Ñandú')).toBe('equipe-nandu')
+    expect(slugify('日本語')).toBe('')
   })
 
   test('readOnlyPermissions grants read on every collection and global', () => {

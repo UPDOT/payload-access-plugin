@@ -86,7 +86,7 @@ export const RoleGrid = ({
             scoped(kind).map(([slug, target]) => (
               <tbody key={`${kind}:${slug}`}>
                 <tr className={styles.group}>
-                  <th scope="rowgroup">
+                  <th colSpan={2} scope="rowgroup">
                     {target.label}{' '}
                     {quickActions && !locked && (
                       <button
@@ -99,7 +99,6 @@ export const RoleGrid = ({
                       </button>
                     )}
                   </th>
-                  <td />
                 </tr>
                 {target.actions.map((action) => {
                   const lock = lockedValue(schema.locks, role.slug, slug, action.name)
@@ -139,8 +138,9 @@ export const RoleGrid = ({
           {fieldTargets.map(([slug, target]) => (
             <tbody key={`fields:${slug}`}>
               <tr className={styles.group}>
-                <th scope="rowgroup">{format(labels.fieldsHeading, { target: target.label })}</th>
-                <td />
+                <th colSpan={2} scope="rowgroup">
+                  {format(labels.fieldsHeading, { target: target.label })}
+                </th>
               </tr>
               {target.fields.map((field) => (
                 <tr key={field.path}>

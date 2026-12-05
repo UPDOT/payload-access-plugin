@@ -128,6 +128,8 @@ export const hasConflict = (
 /** Lowercase kebab-case: "Support Agent" becomes "support-agent". */
 export const slugify = (name: string): string =>
   name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

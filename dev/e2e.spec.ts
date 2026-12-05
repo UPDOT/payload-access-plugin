@@ -381,3 +381,15 @@ test.describe('the role edit view', () => {
     await expect(page.getByRole('button', { name: /^Admin · orders · Read/ })).toBeDisabled()
   })
 })
+
+test.describe('the role edit view for a user who cannot manage roles', () => {
+  test('shows a notice and the stored JSON, not the grid', async ({ page, request }) => {
+    await prepare(request)
+    const author = await roleBySlug(request, 'author')
+    await signIn(page, authorEmail, authorPassword)
+    await page.goto(`/admin/collections/roles/${author!.id}`)
+    await expect(page.getByText("You can't edit permissions.")).toBeVisible()
+    await expect(page.locator('pre')).toContainText('"posts"')
+    await expect(page.getByRole('button', { name: /^Author · orders · Read/ })).toHaveCount(0)
+  })
+})

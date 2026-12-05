@@ -3,7 +3,6 @@ import type { CollectionConfig } from 'payload'
 import type { NormalizedOptions } from '../options.js'
 
 import { canManageRoles } from '../access/manage.js'
-import { buildSchema } from '../endpoints/schema.js'
 import { roleGuardrails, slugGuard } from '../hooks/guardrails.js'
 import { translations } from '../i18n.js'
 import { validatePermissions } from '../schema.js'
@@ -46,7 +45,8 @@ export const rolesCollection = (
         admin: {
           components: {
             Field: {
-              clientProps: { labels: translations(opts.i18n), schema: buildSchema(opts) },
+              // Translations only: the schema (locks, targets) is fetched from the gated endpoint.
+              clientProps: { labels: translations(opts.i18n) },
               path: 'payload-access-plugin/client#RolePermissionsField',
             },
           },

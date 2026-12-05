@@ -28,6 +28,7 @@ export const StartFromStep = ({ draft, labels, onStart, roles }: Props) => {
       {options.map((option) => (
         <label className={styles.option} key={option.value}>
           <input
+            aria-label={option.label}
             checked={draft.start === option.value}
             name={group}
             onChange={() => onStart(option.value)}
