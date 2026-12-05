@@ -5,6 +5,8 @@ import type { AccessPluginOptions } from './types.js'
 import { roleCacheHooks } from './access/resolve.js'
 import { wrapCollectionAccess, wrapGlobalAccess } from './access/wrap.js'
 import { rolesCollection } from './collections/roles.js'
+import { meEndpoint } from './endpoints/me.js'
+import { schemaEndpoint } from './endpoints/schema.js'
 import { ownerField } from './fields/owner.js'
 import { userRolesField } from './fields/userRoles.js'
 import { userGuardrails } from './hooks/guardrails.js'
@@ -75,6 +77,10 @@ export const accessPlugin =
       ...config,
       collections: [...withRoles, rolesWithCache],
       custom: { ...config.custom, accessPlugin: opts },
+      endpoints: [
+        ...(config.endpoints ?? []),
+        ...(opts.enabled ? [meEndpoint(opts), schemaEndpoint(opts)] : []),
+      ],
       ...(config.globals ? { globals } : {}),
       onInit: async (payload) => {
         await appOnInit?.(payload)
