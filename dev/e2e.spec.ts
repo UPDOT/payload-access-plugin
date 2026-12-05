@@ -180,3 +180,204 @@ test('a super admin sees the Access nav link', async ({ page, request }) => {
     page.locator('.nav-group', { hasText: 'Security' }).getByRole('link', { name: 'Access' }),
   ).toBeVisible()
 })
+
+const supportEmail = 'e2e-support@example.com'
+const supportPassword = 'e2e-support-password'
+
+/** Removes the roles and users the wizard tests create, users first (a role in use can't go). */
+const removeWizardData = async (request: APIRequestContext) => {
+  await login(request, devUser.email, devUser.password)
+  const users = await request.get(`/api/users?where[email][equals]=${supportEmail}&limit=1`)
+  for (const user of ((await users.json()) as { docs: Doc[] }).docs) {
+    await request.delete(`/api/users/${user.id}`)
+  }
+  for (const slug of ['support-agent', 'race-role']) {
+    const role = await roleBySlug(request, slug)
+    if (role) {
+      await request.delete(`/api/roles/${role.id}`)
+    }
+  }
+}
+
+test.describe('the new-role wizard', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await prepare(request)
+    await removeWizardData(request)
+    await signIn(page, devUser.email, devUser.password)
+    await page.goto('/admin/access')
+    await expect(page.getByRole('heading', { name: 'Access', level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: 'New role' }).click()
+  })
+
+  test.afterAll(async ({ request }) => {
+    await removeWizardData(request)
+  })
+
+  const drawer = (page: Page) => page.getByRole('dialog', { name: 'New role' })
+  const next = (page: Page) => drawer(page).getByRole('button', { name: 'Next' })
+
+  test('creates a role from Read-only, and the new column appears filled and focused', async ({
+    page,
+    request,
+  }) => {
+    const dialog = drawer(page)
+    await expect(dialog.getByRole('heading', { name: 'Name', level: 3 })).toBeVisible()
+    await dialog.getByLabel('Name', { exact: true }).fill('Support agent')
+    await expect(dialog.getByLabel('Slug')).toHaveValue('support-agent')
+    await next(page).click()
+
+    await expect(dialog.getByRole('heading', { name: 'Start from', level: 3 })).toBeVisible()
+    await dialog.getByRole('radio', { name: 'Read-only' }).check()
+    await next(page).click()
+
+    await expect(dialog.getByRole('heading', { name: 'Permissions', level: 3 })).toBeVisible()
+    await expect(
+      dialog.getByRole('button', { name: /^Support agent · orders · Read: all/ }),
+    ).toBeVisible()
+    await dialog.getByRole('button', { name: /^Support agent · orders · Update/ }).click()
+    await next(page).click()
+
+    await expect(dialog.getByRole('heading', { name: 'Fields & globals', level: 3 })).toBeVisible()
+    await next(page).click()
+
+    await expect(dialog.getByRole('heading', { name: 'Review', level: 3 })).toBeVisible()
+    await expect(dialog.getByText('orders · Read: all')).toBeVisible()
+    await expect(dialog.getByText('orders · Update: all')).toBeVisible()
+    await expect(dialog.getByText(/will not apply/).first()).toBeVisible()
+    await dialog.getByRole('button', { name: 'Create role' }).click()
+
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const header = page.getByRole('columnheader', { name: /^Support agent/ })
+    await expect(header).toBeVisible()
+    await expect(header).toBeFocused()
+    await expect(
+      page.getByRole('button', { name: /^Support agent · orders · Read: all/ }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /^Support agent · orders · Update: all/ }),
+    ).toBeVisible()
+
+    // The new column can be edited and saved without a reload.
+    await page.getByRole('button', { name: /^Support agent · orders · Create/ }).click()
+    await page.getByRole('button', { name: 'Save changes (1)' }).click()
+    await expect(page.getByRole('button', { name: 'Save changes (0)' })).toBeDisabled()
+    await expect(page.getByText(/was changed by someone else/)).toHaveCount(0)
+
+    // A user with the role can update an order and cannot delete it.
+    const role = await roleBySlug(request, 'support-agent')
+    const created = await request.post('/api/users', {
+      data: { email: supportEmail, password: supportPassword, roles: [role!.id] },
+    })
+    expect(created.ok()).toBe(true)
+    const order = await request.post('/api/orders', { data: { status: 'new', total: 1 } })
+    const orderId = ((await order.json()) as { doc: Doc }).doc.id
+    await login(request, supportEmail, supportPassword)
+    const updated = await request.patch(`/api/orders/${orderId}`, { data: { status: 'paid' } })
+    expect(updated.ok()).toBe(true)
+    const deleted = await request.delete(`/api/orders/${orderId}`)
+    expect(deleted.ok()).toBe(false)
+  })
+
+  test('Back keeps what was entered', async ({ page }) => {
+    const dialog = drawer(page)
+    await dialog.getByLabel('Name', { exact: true }).fill('Support agent')
+    await dialog.getByLabel('Description').fill('Answers tickets')
+    await next(page).click()
+    await dialog.getByRole('radio', { name: 'Read-only' }).check()
+    await next(page).click()
+    await dialog.getByRole('button', { name: /^Support agent · orders · Update/ }).click()
+    await dialog.getByRole('button', { name: 'Back' }).click()
+    await dialog.getByRole('button', { name: 'Back' }).click()
+    await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Support agent')
+    await expect(dialog.getByLabel('Description')).toHaveValue('Answers tickets')
+    await next(page).click()
+    await expect(dialog.getByRole('radio', { name: 'Read-only' })).toBeChecked()
+    await next(page).click()
+    await expect(
+      dialog.getByRole('button', { name: /^Support agent · orders · Update: all/ }),
+    ).toBeVisible()
+  })
+
+  test('catches a slug that already exists', async ({ page }) => {
+    const dialog = drawer(page)
+    await dialog.getByLabel('Name', { exact: true }).fill('Author')
+    await expect(dialog.getByText('A role with this slug already exists.')).toBeVisible()
+    await expect(next(page)).toBeDisabled()
+    await dialog.getByLabel('Slug').fill('author-two')
+    await expect(dialog.getByText('A role with this slug already exists.')).toHaveCount(0)
+    await expect(next(page)).toBeEnabled()
+  })
+
+  test('maps the server unique error to the same message', async ({ page, request }) => {
+    const dialog = drawer(page)
+    await dialog.getByLabel('Name', { exact: true }).fill('Race role')
+    await request.post('/api/roles', { data: { name: 'Race role', slug: 'race-role' } })
+    for (let i = 0; i < 4; i += 1) {
+      await next(page).click()
+    }
+    await dialog.getByRole('button', { name: 'Create role' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('A role with this slug already exists.')
+  })
+
+  test('closes with Escape and has no accessibility violations', async ({ page }) => {
+    const dialog = drawer(page)
+    await expect(dialog).toBeVisible()
+    const results = await new AxeBuilder({ page }).include('dialog').analyze()
+    expect(results.violations).toEqual([])
+    await dialog.getByLabel('Name', { exact: true }).fill('Support agent')
+    await next(page).click()
+    await next(page).click()
+    const again = await new AxeBuilder({ page }).include('dialog').analyze()
+    expect(again.violations).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('copies another role', async ({ page }) => {
+    const dialog = drawer(page)
+    await dialog.getByLabel('Name', { exact: true }).fill('Support agent')
+    await next(page).click()
+    await dialog.getByRole('radio', { name: 'Copy "Editor"' }).check()
+    await next(page).click()
+    await expect(
+      dialog.getByRole('button', { name: /^Support agent · posts · Update: all/ }),
+    ).toBeVisible()
+    await dialog.getByRole('button', { name: 'Clear row: posts' }).click()
+    await expect(
+      dialog.getByRole('button', { name: /^Support agent · posts · Update: none/ }),
+    ).toBeVisible()
+    await dialog.getByRole('button', { name: 'Allow all view' }).click()
+    await expect(
+      dialog.getByRole('button', { name: /^Support agent · orders · Read: all/ }),
+    ).toBeVisible()
+  })
+})
+
+test.describe('the role edit view', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await prepare(request)
+    await signIn(page, devUser.email, devUser.password)
+  })
+
+  test('shows the role grid, saves a change, and locks the app-locked role', async ({
+    page,
+    request,
+  }) => {
+    const author = await roleBySlug(request, 'author')
+    await page.goto(`/admin/collections/roles/${author!.id}`)
+    const cell = page.getByRole('button', { name: /^Author · orders · Read/ })
+    await expect(cell).toHaveText('none')
+    await cell.click()
+    await expect(cell).toHaveText('all')
+    await page.getByRole('button', { name: 'Save', exact: true }).first().click()
+    await expect(page.getByText('Updated successfully')).toBeVisible()
+    const saved = await request.get(`/api/roles/${author!.id}`)
+    const doc = (await saved.json()) as { permissions: { collections: Record<string, unknown> } }
+    expect(doc.permissions.collections.orders).toEqual({ read: 'all' })
+    expect(doc.permissions.collections.posts).toEqual(authorSeed.collections.posts)
+
+    const admin = await roleBySlug(request, 'admin')
+    await page.goto(`/admin/collections/roles/${admin!.id}`)
+    await expect(page.getByRole('button', { name: /^Admin · orders · Read/ })).toBeDisabled()
+  })
+})

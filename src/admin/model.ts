@@ -1,4 +1,4 @@
-import type { Lock, RolePermissions, Scope } from '../core/types.js'
+import type { FieldRule, Lock, RolePermissions, Scope } from '../core/types.js'
 import type { SchemaResponse } from '../endpoints/schema.js'
 
 export type Kind = 'collection' | 'global'
@@ -122,4 +122,128 @@ export const describeStale = (permissions: RolePermissions, target: StaleTarget)
 export const hasConflict = (
   loadedUpdatedAt: string,
   currentUpdatedAt: string | undefined,
-): boolean => currentUpdatedAt !== undefined && currentUpdatedAt !== loadedUpdatedAt
+): boolean =>
+  loadedUpdatedAt !== '' && currentUpdatedAt !== undefined && currentUpdatedAt !== loadedUpdatedAt
+
+/** Lowercase kebab-case: "Support Agent" becomes "support-agent". */
+export const slugify = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
+/** `read: all` on every governed collection and global that has a read action. */
+export const readOnlyPermissions = (schema: SchemaResponse): RolePermissions => {
+  let permissions: RolePermissions = {}
+  for (const [slug, target] of Object.entries(schema.targets)) {
+    if (target.actions.some((action) => action.name === 'read')) {
+      permissions = setCell(permissions, target.kind, slug, 'read', 'all')
+    }
+  }
+  return permissions
+}
+
+/** Sets `read: all` on every collection (the rows the permissions grid shows). */
+export const allowAllView = (
+  permissions: RolePermissions,
+  schema: SchemaResponse,
+): RolePermissions => {
+  let next = permissions
+  for (const [slug, target] of Object.entries(schema.targets)) {
+    if (target.kind === 'collection' && target.actions.some((a) => a.name === 'read')) {
+      next = setCell(next, 'collection', slug, 'read', 'all')
+    }
+  }
+  return next
+}
+
+/** Sets every action of one target to none. */
+export const clearRow = (
+  permissions: RolePermissions,
+  kind: Kind,
+  slug: string,
+): RolePermissions => {
+  let next = permissions
+  for (const action of Object.keys(group(permissions, kind)?.[slug] ?? {})) {
+    next = setCell(next, kind, slug, action, 'none')
+  }
+  return next
+}
+
+export type FieldRuleValue = 'inherit' | FieldRule
+
+export const fieldRuleValue = (
+  permissions: RolePermissions,
+  slug: string,
+  path: string,
+): FieldRuleValue => permissions.fields?.[slug]?.[path] ?? 'inherit'
+
+/** inherit, hidden, readOnly, inherit. */
+export const nextFieldRule = (value: FieldRuleValue): FieldRuleValue =>
+  value === 'inherit' ? 'hidden' : value === 'hidden' ? 'readOnly' : 'inherit'
+
+/** A copy with one field rule set. `inherit` removes the key. */
+export const setFieldRule = (
+  permissions: RolePermissions,
+  slug: string,
+  path: string,
+  value: FieldRuleValue,
+): RolePermissions => {
+  const rules = { ...permissions.fields?.[slug] }
+  if (value === 'inherit') {
+    delete rules[path]
+  } else {
+    rules[path] = value
+  }
+  const fields = { ...permissions.fields }
+  if (Object.keys(rules).length === 0) {
+    delete fields[slug]
+  } else {
+    fields[slug] = rules
+  }
+  const next: RolePermissions = { ...permissions, fields }
+  if (Object.keys(fields).length === 0) {
+    delete next.fields
+  }
+  return next
+}
+
+/** The locks that bind a role with this slug: those for every role or naming it. */
+export const applicableLocks = (locks: Lock[], roleSlug: string): Lock[] =>
+  locks.filter((lock) => lock.roles === '*' || lock.roles.includes(roleSlug))
+
+export type Grant = { action: string; kind: Kind; slug: string; value: Scope }
+
+/** Every non-none cell a role holds on a target the app governs. */
+export const grantsOf = (permissions: RolePermissions, schema: SchemaResponse): Grant[] => {
+  const grants: Grant[] = []
+  for (const [slug, target] of Object.entries(schema.targets)) {
+    for (const { name } of target.actions) {
+      const value = cellValue(permissions, target.kind, slug, name)
+      if (value !== 'none') {
+        grants.push({ slug, action: name, kind: target.kind, value })
+      }
+    }
+  }
+  return grants
+}
+
+/** True when `own` is a possible value for this target. */
+export const canOwn = (schema: SchemaResponse, kind: Kind, slug: string): boolean =>
+  kind === 'collection' && schema.ownership.includes(slug)
+
+/** One click on a cell: the permissions with that cell moved to its next value. */
+export const cycleCell = (
+  permissions: RolePermissions,
+  schema: SchemaResponse,
+  kind: Kind,
+  slug: string,
+  action: string,
+): RolePermissions =>
+  setCell(
+    permissions,
+    kind,
+    slug,
+    action,
+    nextValue(cellValue(permissions, kind, slug, action), canOwn(schema, kind, slug)),
+  )

@@ -1,12 +1,10 @@
 'use client'
-import type { Scope } from '../core/types.js'
-
 import styles from './styles.module.css'
 
 export type CellProps = {
   action: string
   /** Whether `own` is a possible value for this target. */
-  canOwn: boolean
+  canOwn?: boolean
   changed: boolean
   /** Short text shown when the cell cannot be edited ("locked"), and its reason. */
   disabledLabel?: string
@@ -15,8 +13,9 @@ export type CellProps = {
   onCycle: () => void
   roleName: string
   targetLabel: string
-  value: Scope
-  valueLabels: Record<Scope, string>
+  /** A scope (none, all, own) or a field rule (inherit, hidden, readOnly). */
+  value: string
+  valueLabels: Record<string, string>
 }
 
 export const MatrixCell = ({
@@ -59,6 +58,8 @@ export const MatrixCell = ({
         styles.cell,
         value === 'all' ? styles.all : '',
         value === 'own' ? styles.own : '',
+        value === 'hidden' ? styles.hiddenRule : '',
+        value === 'readOnly' ? styles.readOnlyRule : '',
         changed ? styles.changed : '',
       ].join(' ')}
       onClick={onCycle}

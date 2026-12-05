@@ -3,7 +3,9 @@ import type { CollectionConfig } from 'payload'
 import type { NormalizedOptions } from '../options.js'
 
 import { canManageRoles } from '../access/manage.js'
+import { buildSchema } from '../endpoints/schema.js'
 import { roleGuardrails, slugGuard } from '../hooks/guardrails.js'
+import { translations } from '../i18n.js'
 import { validatePermissions } from '../schema.js'
 
 export const rolesCollection = (
@@ -41,6 +43,14 @@ export const rolesCollection = (
       {
         name: 'permissions',
         type: 'json',
+        admin: {
+          components: {
+            Field: {
+              clientProps: { labels: translations(opts.i18n), schema: buildSchema(opts) },
+              path: 'payload-access-plugin/client#RolePermissionsField',
+            },
+          },
+        },
         validate: (value: unknown) => validatePermissions(value, opts.targets),
       },
     ],

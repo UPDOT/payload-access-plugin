@@ -4,12 +4,22 @@ import type { SchemaResponse } from '../endpoints/schema.js'
 import type { RoleRow } from './model.js'
 
 import {
+  allowAllView,
+  applicableLocks,
   cellValue,
+  clearRow,
+  cycleCell,
   describeStale,
+  fieldRuleValue,
+  grantsOf,
   hasConflict,
   lockedValue,
+  nextFieldRule,
   nextValue,
+  readOnlyPermissions,
   setCell,
+  setFieldRule,
+  slugify,
   staleTargets,
 } from './model.js'
 
@@ -140,5 +150,94 @@ describe('hasConflict', () => {
     expect(hasConflict('a', 'b')).toBe(true)
     expect(hasConflict('a', 'a')).toBe(false)
     expect(hasConflict('a', undefined)).toBe(false)
+  })
+
+  test('is false when the loaded stamp is empty (a role created this session)', () => {
+    expect(hasConflict('', '2026-01-01T00:00:00.000Z')).toBe(false)
+  })
+})
+
+describe('the new-role helpers', () => {
+  const schema = {
+    locks: [
+      { action: 'publish', roles: '*', target: '*', value: 'deny' },
+      { action: 'publish', roles: ['editor'], target: 'posts', value: 'allow' },
+      { action: 'read', roles: ['support-agent'], target: 'orders', value: 'own' },
+    ],
+    ownership: [],
+    rolesSlug: 'roles',
+    targets: {
+      orders: {
+        actions: [
+          { name: 'read', label: 'Read' },
+          { name: 'update', label: 'Update' },
+        ],
+        fields: [],
+        kind: 'collection',
+        label: 'orders',
+      },
+      settings: {
+        actions: [{ name: 'read', label: 'Read' }],
+        fields: [],
+        kind: 'global',
+        label: 's',
+      },
+    },
+  } as unknown as SchemaResponse
+
+  test('slugify makes lowercase kebab-case', () => {
+    expect(slugify('  Support Agent! ')).toBe('support-agent')
+    expect(slugify('Ops_Team  2')).toBe('ops-team-2')
+  })
+
+  test('readOnlyPermissions grants read on every collection and global', () => {
+    expect(readOnlyPermissions(schema)).toEqual({
+      collections: { orders: { read: 'all' } },
+      globals: { settings: { read: 'all' } },
+    })
+  })
+
+  test('allowAllView sets read all on every collection; clearRow empties one row', () => {
+    const start = { collections: { orders: { update: 'all' as const } } }
+    const viewed = allowAllView(start, schema)
+    expect(viewed.collections?.orders).toEqual({ read: 'all', update: 'all' })
+    expect(clearRow(viewed, 'collection', 'orders').collections).toBeUndefined()
+  })
+
+  test('field rules cycle inherit, hidden, readOnly, inherit and keep other keys', () => {
+    expect(nextFieldRule('inherit')).toBe('hidden')
+    expect(nextFieldRule('hidden')).toBe('readOnly')
+    expect(nextFieldRule('readOnly')).toBe('inherit')
+    const set = setFieldRule({ custom: ['x'] }, 'posts', 'title', 'hidden')
+    expect(set).toEqual({ custom: ['x'], fields: { posts: { title: 'hidden' } } })
+    expect(fieldRuleValue(set, 'posts', 'title')).toBe('hidden')
+    expect(setFieldRule(set, 'posts', 'title', 'inherit')).toEqual({ custom: ['x'] })
+  })
+
+  test('applicableLocks keeps locks for every role or naming the slug', () => {
+    expect(applicableLocks(schema.locks, 'support-agent').map((l) => l.action + l.target)).toEqual([
+      'publish*',
+      'readorders',
+    ])
+    expect(applicableLocks(schema.locks, 'other')).toHaveLength(1)
+  })
+
+  test('grantsOf lists what a role is granted', () => {
+    expect(
+      grantsOf({ collections: { orders: { read: 'all', update: 'own' } } }, schema).map(
+        (g) => `${g.slug}:${g.action}:${g.value}`,
+      ),
+    ).toEqual(['orders:read:all', 'orders:update:own'])
+  })
+
+  test('cycleCell moves one cell along the cycle, own only where owned', () => {
+    const owned = { ...schema, ownership: ['orders'] } as SchemaResponse
+    let p = cycleCell({}, owned, 'collection', 'orders', 'read')
+    expect(p).toEqual({ collections: { orders: { read: 'all' } } })
+    p = cycleCell(p, owned, 'collection', 'orders', 'read')
+    expect(cellValue(p, 'collection', 'orders', 'read')).toBe('own')
+    expect(cycleCell(p, owned, 'collection', 'orders', 'read')).toEqual({})
+    const all = cycleCell({}, schema, 'collection', 'orders', 'read')
+    expect(cycleCell(all, schema, 'collection', 'orders', 'read')).toEqual({})
   })
 })

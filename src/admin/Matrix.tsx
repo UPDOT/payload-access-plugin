@@ -1,6 +1,6 @@
 'use client'
-import { Button, Pill, toast, useConfig } from '@payloadcms/ui'
-import { useId, useMemo, useState } from 'react'
+import { Button, Pill, toast, useConfig, useDrawerSlug, useModal } from '@payloadcms/ui'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 
 import type { RolePermissions, Scope } from '../core/types.js'
 import type { SchemaResponse } from '../endpoints/schema.js'
@@ -12,14 +12,15 @@ import { format } from '../i18n.js'
 import { MatrixCell } from './MatrixCell.js'
 import { MatrixFilters } from './MatrixFilters.js'
 import {
+  canOwn,
   cellValue,
+  cycleCell,
   describeStale,
   hasConflict,
   lockedValue,
-  nextValue,
-  setCell,
   staleTargets,
 } from './model.js'
+import { NewRoleDrawer } from './NewRoleDrawer.js'
 import styles from './styles.module.css'
 
 type Props = {
@@ -42,7 +43,7 @@ type Change = {
 const groupOf = (kind: Kind, group: string | undefined, labels: Translations) =>
   group ?? (kind === 'global' ? labels.globalsGroup : labels.collectionsGroup)
 
-export const Matrix = ({ labels, roles, schema }: Props) => {
+export const Matrix = ({ labels, roles: initialRoles, schema }: Props) => {
   const {
     config: {
       routes: { api },
@@ -50,6 +51,11 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
     },
   } = useConfig()
   const prefix = useId()
+  const drawerSlug = useDrawerSlug('access-new-role')
+  const { openModal } = useModal()
+  const [roles, setRoles] = useState(initialRoles)
+  const [focusRole, setFocusRole] = useState<string>()
+  const focusRef = useRef<HTMLTableCellElement>(null)
   const [saved, setSaved] = useState<Record<string, RolePermissions>>(() =>
     Object.fromEntries(roles.map((role) => [String(role.id), role.permissions])),
   )
@@ -63,6 +69,24 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
     Object.fromEntries(roles.map((role) => [String(role.id), role.updatedAt])),
   )
   const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (focusRole) {
+      // After the drawer closes and returns focus to its opener.
+      const timer = setTimeout(() => focusRef.current?.focus(), 50)
+      return () => clearTimeout(timer)
+    }
+  }, [focusRole])
+
+  const onCreated = (role: RoleRow) => {
+    const key = String(role.id)
+    setRoles((current) => [...current, role])
+    setSaved((current) => ({ ...current, [key]: role.permissions }))
+    setDrafts((current) => ({ ...current, [key]: role.permissions }))
+    setStamps((current) => ({ ...current, [key]: role.updatedAt }))
+    setFocusRole(key)
+    toast.success(format(labels.created, { name: role.name }))
+  }
 
   const valueLabels: Record<Scope, string> = { all: labels.all, none: labels.none, own: labels.own }
   const visibleRoles = roles.filter((role) => !filters.hiddenRoles.includes(String(role.id)))
@@ -124,14 +148,9 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
 
   const cycle = (role: RoleRow, row: Row) => {
     const key = String(role.id)
-    const current = cellValue(drafts[key] ?? {}, row.kind, row.slug, row.action)
-    const next = nextValue(
-      current,
-      row.kind === 'collection' && schema.ownership.includes(row.slug),
-    )
     setDrafts({
       ...drafts,
-      [key]: setCell(drafts[key] ?? {}, row.kind, row.slug, row.action, next),
+      [key]: cycleCell(drafts[key] ?? {}, schema, row.kind, row.slug, row.action),
     })
   }
 
@@ -202,6 +221,10 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
           roles={roles}
         />
         <div className={styles.actions}>
+          <Button buttonStyle="secondary" onClick={() => openModal(drawerSlug)} size="large">
+            <span aria-hidden="true">+ </span>
+            {labels.newRole}
+          </Button>
           {changes.length > 0 && (
             <Button buttonStyle="secondary" onClick={() => setDrafts(saved)} size="large">
               {labels.discard}
@@ -244,7 +267,12 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
             <tr>
               <th scope="col">{labels.permission}</th>
               {visibleRoles.map((role) => (
-                <th key={role.id} scope="col">
+                <th
+                  key={role.id}
+                  ref={String(role.id) === focusRole ? focusRef : undefined}
+                  scope="col"
+                  tabIndex={String(role.id) === focusRole ? -1 : undefined}
+                >
                   {role.name} {role.locked && <Pill size="small">{labels.locked}</Pill>}
                 </th>
               ))}
@@ -274,7 +302,7 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
                       <td key={role.id}>
                         <MatrixCell
                           action={row.actionLabel}
-                          canOwn={row.kind === 'collection' && schema.ownership.includes(row.slug)}
+                          canOwn={canOwn(schema, row.kind, row.slug)}
                           changed={
                             cellValue(drafts[key] ?? {}, row.kind, row.slug, row.action) !==
                             cellValue(saved[key] ?? {}, row.kind, row.slug, row.action)
@@ -317,6 +345,13 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
           <p className={styles.empty}>{labels.none}</p>
         )}
       </div>
+      <NewRoleDrawer
+        labels={labels}
+        onCreated={onCreated}
+        roles={roles}
+        schema={schema}
+        slug={drawerSlug}
+      />
     </div>
   )
 }

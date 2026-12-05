@@ -172,3 +172,118 @@
   font-size: 0.875rem;
   font-weight: 400;
 }
+
+.hiddenRule {
+  background: var(--theme-error-100);
+  border-color: var(--theme-error-500);
+}
+
+.readOnlyRule {
+  background: var(--theme-warning-100);
+  border-color: var(--theme-warning-500);
+}
+
+.drawerBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base);
+  padding-block: var(--base);
+}
+
+.stepList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--base) * 0.5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  border-bottom: 2px solid var(--theme-elevation-150);
+  color: var(--theme-elevation-800);
+  padding: 2px calc(var(--base) * 0.25);
+}
+
+.stepCurrent {
+  border-bottom-color: var(--theme-text);
+  color: var(--theme-text);
+  font-weight: 600;
+}
+
+.stepHeading {
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field input,
+.field textarea {
+  background: var(--theme-input-bg);
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-s);
+  color: var(--theme-text);
+  font: inherit;
+  padding: calc(var(--base) * 0.25) calc(var(--base) * 0.5);
+}
+
+.hint {
+  color: var(--theme-elevation-800);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.error {
+  color: var(--theme-error-750);
+  margin: 0;
+}
+
+.options {
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--base) * 0.5);
+  margin: 0;
+  padding: 0;
+}
+
+.option {
+  align-items: flex-start;
+  display: flex;
+  gap: calc(var(--base) * 0.5);
+}
+
+.footer {
+  display: flex;
+  gap: calc(var(--base) * 0.5);
+  justify-content: flex-end;
+}
+
+.quick {
+  display: flex;
+  gap: calc(var(--base) * 0.5);
+}
+
+.quickButton {
+  background: transparent;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-s);
+  color: var(--theme-text);
+  cursor: pointer;
+  font: inherit;
+  padding: 2px calc(var(--base) * 0.5);
+}
+
+.quickButton:focus-visible {
+  outline: 2px solid var(--theme-text);
+  outline-offset: 2px;
+}
+
+.review ul {
+  margin: 0 0 var(--base);
+  padding-inline-start: var(--base);
+}
