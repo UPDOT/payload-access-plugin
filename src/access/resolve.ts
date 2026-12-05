@@ -10,12 +10,16 @@ import { idsOf, loadRoles } from '../hooks/guardrails.js'
 type Id = number | string
 type RoleDoc = { id: Id; permissions?: unknown; slug?: string }
 
+// Bumped on every clear, so a load that started before a clear can't write its stale result.
+let generation = 0
+
 const cache = new Map<string, { doc: RoleDoc; expires: number }>()
 
 const cacheKey = (opts: NormalizedOptions, id: Id) => `${opts.rolesSlug}:${String(id)}`
 
 /** Drops every cached role. Called when a role changes or is deleted. */
 export const clearRoleCache = (): void => {
+  generation += 1
   cache.clear()
 }
 
@@ -36,6 +40,7 @@ export const roleCacheHooks = (): {
 
 const roleDocs = async (req: PayloadRequest, opts: NormalizedOptions, ids: Id[]) => {
   const now = Date.now()
+  const startedAt = generation
   const found = new Map<string, RoleDoc>()
   const missing: Id[] = []
   for (const id of ids) {
@@ -49,7 +54,9 @@ const roleDocs = async (req: PayloadRequest, opts: NormalizedOptions, ids: Id[])
   if (missing.length > 0) {
     for (const doc of (await loadRoles(req, opts, missing)) as RoleDoc[]) {
       found.set(String(doc.id), doc)
-      cache.set(cacheKey(opts, doc.id), { doc, expires: now + opts.cacheTtlMs })
+      if (startedAt === generation) {
+        cache.set(cacheKey(opts, doc.id), { doc, expires: now + opts.cacheTtlMs })
+      }
     }
   }
   return ids.map((id) => found.get(String(id))).filter((doc): doc is RoleDoc => Boolean(doc))

@@ -25,44 +25,78 @@ type Args = {
 
 const signedIn: Access = ({ req }) => Boolean(req.user)
 
+/** The where for documents the user owns, or false when `own` can't apply to this user. */
+const ownerWhere = (
+  req: PayloadRequest,
+  ownerField: string | undefined,
+  opts: NormalizedOptions,
+  prefix = '',
+): AccessResult => {
+  // The owner field relates to the first users collection, so only its users can own documents.
+  if (!ownerField || !req.user || req.user.collection !== opts.usersSlugs[0]) {
+    return false
+  }
+  return { [`${prefix}${ownerField}`]: { equals: req.user.id } } as Where
+}
+
 const scopeToAccess = (
   scope: Scope,
   req: PayloadRequest,
   ownerField: string | undefined,
   action: string,
+  opts: NormalizedOptions,
+  kind: TargetKind,
 ): AccessResult => {
   if (scope === 'all') {
     return true
   }
-  if (scope === 'none' || !ownerField || !req.user) {
+  if (scope === 'none') {
+    return false
+  }
+  if (action === 'create') {
+    return ownerWhere(req, ownerField, opts) === false ? false : true
+  }
+  // Versions keep the document under `version`, and Payload applies this where unprefixed.
+  return ownerWhere(
+    req,
+    ownerField,
+    opts,
+    kind === 'collection' && action === 'readVersions' ? 'version.' : '',
+  )
+}
+
+/** Publishing, as sent: the plain string, or a per-locale object with a published entry. */
+const isPublishing = (args: Args) => {
+  const status = args.data?._status as unknown
+  if (typeof status === 'object' && status !== null) {
+    return Object.values(status).includes('published')
+  }
+  return status === 'published'
+}
+
+/** What the publish scope allows for the document(s) the request targets. */
+const publishAccess = async (
+  scope: Scope,
+  args: Args,
+  slug: string,
+  kind: TargetKind,
+  action: string,
+  opts: NormalizedOptions,
+): Promise<AccessResult> => {
+  if (scope === 'all') {
+    return true
+  }
+  const ownerField = kind === 'collection' ? opts.ownership[slug] : undefined
+  const owner = ownerWhere(args.req, ownerField, opts)
+  if (scope === 'none' || owner === false) {
     return false
   }
   if (action === 'create') {
     return true
   }
-  return { [ownerField]: { equals: req.user.id } } as Where
-}
-
-const isPublishing = (args: Args) => args.data?._status === 'published'
-
-/** Whether the publish scope lets this user publish the document the request targets. */
-const mayPublish = async (
-  scope: Scope,
-  args: Args,
-  slug: string,
-  kind: TargetKind,
-  opts: NormalizedOptions,
-): Promise<boolean> => {
-  if (scope === 'all') {
-    return true
-  }
-  const ownerField = kind === 'collection' ? opts.ownership[slug] : undefined
-  if (scope === 'none' || !ownerField || !args.req.user) {
-    return false
-  }
   if (args.id === undefined) {
-    // Create sets the owner; a where-based update is already limited to owned documents.
-    return true
+    // A where-based update: only owned documents may be published.
+    return owner
   }
   const stored = (await args.req.payload.findByID({
     id: args.id,
@@ -71,7 +105,9 @@ const mayPublish = async (
     overrideAccess: true,
     req: args.req,
   })) as unknown as Record<string, unknown>
-  return idsOf([stored[ownerField]]).map(String).includes(String(args.req.user.id))
+  return idsOf([stored[ownerField as string]])
+    .map(String)
+    .includes(String(args.req.user?.id))
 }
 
 const wrapAction =
@@ -86,24 +122,27 @@ const wrapAction =
   async (raw) => {
     const args = raw as Args
     const appResult = await (app ?? signedIn)(raw)
-    if (appResult === false) {
+    if (!appResult) {
       return false
     }
     const resolved = await getPermissions(args.req, opts)
     const ownerField = kind === 'collection' ? opts.ownership[slug] : undefined
     let result = combineAccess(
       appResult,
-      scopeToAccess(decide(resolved, kind, slug, action), args.req, ownerField, action),
+      scopeToAccess(decide(resolved, kind, slug, action), args.req, ownerField, action, opts, kind),
     )
     if (result !== false && publish && isPublishing(args)) {
-      const allowed = await mayPublish(
-        decide(resolved, kind, slug, 'publish'),
-        args,
-        slug,
-        kind,
-        opts,
+      result = combineAccess(
+        result,
+        await publishAccess(
+          decide(resolved, kind, slug, 'publish'),
+          args,
+          slug,
+          kind,
+          action,
+          opts,
+        ),
       )
-      result = combineAccess(result, allowed)
     }
     return result
   }

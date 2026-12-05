@@ -350,3 +350,146 @@ describe('enforcement', () => {
     expect(await can(admin, 'orders', 'delete')).toBe(true)
   })
 })
+
+describe('enforcement details', () => {
+  test('own readVersions reads the versions of owned documents only', async () => {
+    const role = await makeRole({
+      collections: {
+        posts: { create: 'all', read: 'all', readVersions: 'own', update: 'own' },
+      },
+    })
+    const one = await asUser([role.id])
+    const two = await asUser([role.id])
+    const mine = await payload.create({
+      collection: 'posts',
+      data: { _status: 'draft', title: 'v mine' },
+      overrideAccess: false,
+      user: one,
+    })
+    const theirs = await payload.create({
+      collection: 'posts',
+      data: { _status: 'draft', title: 'v theirs' },
+      overrideAccess: false,
+      user: two,
+    })
+    const versions = await payload.findVersions({
+      collection: 'posts',
+      limit: 100,
+      overrideAccess: false,
+      user: one,
+    })
+    const parents = versions.docs.map((v) => String(v.parent))
+    expect(parents).toContain(String(mine.id))
+    expect(parents).not.toContain(String(theirs.id))
+
+    const own = await payload.findVersions({
+      collection: 'posts',
+      overrideAccess: true,
+      where: { parent: { equals: mine.id } },
+    })
+    const other = await payload.findVersions({
+      collection: 'posts',
+      overrideAccess: true,
+      where: { parent: { equals: theirs.id } },
+    })
+    const found = await payload.findVersionByID({
+      id: own.docs[0].id,
+      collection: 'posts',
+      overrideAccess: false,
+      user: one,
+    })
+    expect(String(found.parent)).toBe(String(mine.id))
+    await expect(
+      payload.findVersionByID({
+        id: other.docs[0].id,
+        collection: 'posts',
+        overrideAccess: false,
+        user: one,
+      }),
+    ).rejects.toBeDefined()
+  })
+
+  test('a bulk update publishes only the documents the user owns', async () => {
+    const reviewerRole = await payload.create({
+      collection: 'roles',
+      data: {
+        name: unique('Reviewer'),
+        slug: 'reviewer',
+        permissions: { collections: { posts: { create: 'all', read: 'all', update: 'all' } } },
+      },
+    })
+    const one = await asUser([reviewerRole.id])
+    const two = await asUser([reviewerRole.id])
+    try {
+      const mine = await payload.create({
+        collection: 'posts',
+        data: { _status: 'draft', title: 'bulk mine' },
+        overrideAccess: false,
+        user: one,
+      })
+      const theirs = await payload.create({
+        collection: 'posts',
+        data: { _status: 'draft', title: 'bulk theirs' },
+        overrideAccess: false,
+        user: two,
+      })
+      await payload.update({
+        collection: 'posts',
+        data: { _status: 'published' },
+        overrideAccess: false,
+        user: one,
+        where: { id: { in: [mine.id, theirs.id] } },
+      })
+      const after = async (id: number | string) =>
+        (await payload.findByID({ id, collection: 'posts', draft: false })) as { _status?: string }
+      expect((await after(mine.id))._status).toBe('published')
+      expect((await after(theirs.id))._status).toBe('draft')
+    } finally {
+      for (const user of [one, two]) {
+        await payload.update({ id: user.id, collection: 'users', data: { roles: [] } })
+      }
+      await payload.delete({ id: reviewerRole.id, collection: 'roles' })
+    }
+  })
+
+  test("own combines with the app's own where", async () => {
+    const role = await makeRole({
+      collections: { customers: { create: 'all', read: 'own' } },
+    })
+    const user = await asUser([role.id])
+    const shown = await payload.create({
+      collection: 'customers',
+      data: { name: 'shown' },
+      overrideAccess: false,
+      user,
+    })
+    const hidden = await payload.create({
+      collection: 'customers',
+      data: { name: 'hidden' },
+      overrideAccess: false,
+      user,
+    })
+    const foreign = await payload.create({ collection: 'customers', data: { name: 'foreign' } })
+    const found = await payload.find({
+      collection: 'customers',
+      limit: 100,
+      overrideAccess: false,
+      user,
+    })
+    const ids = found.docs.map((d) => d.id)
+    expect(ids).toContain(shown.id)
+    expect(ids).not.toContain(hidden.id)
+    expect(ids).not.toContain(foreign.id)
+  })
+
+  test('deleting a role clears the cache', async () => {
+    const role = await makeRole({ collections: { customers: { read: 'all' } } })
+    const user = await asUser([role.id])
+    await payload.find({ collection: 'customers', overrideAccess: false, user })
+    await payload.update({ id: user.id, collection: 'users', data: { roles: [] } })
+    await payload.delete({ id: role.id, collection: 'roles' })
+    await expect(
+      payload.find({ collection: 'customers', overrideAccess: false, user }),
+    ).rejects.toMatchObject({ status: 403 })
+  })
+})

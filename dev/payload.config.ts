@@ -102,6 +102,7 @@ const buildDevConfig = async () => {
       },
       {
         slug: 'customers',
+        access: { read: ({ req }) => (req.user ? { name: { not_equals: 'hidden' } } : false) },
         fields: [{ name: 'name', type: 'text' }],
       },
     ],

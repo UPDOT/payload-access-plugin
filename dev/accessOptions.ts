@@ -33,6 +33,7 @@ export const accessOptions: AccessPluginOptions = {
   locks: [
     { action: 'publish', roles: '*', target: '*', value: 'deny' },
     { action: 'publish', roles: ['admin', 'editor'], target: '*', value: 'allow' },
+    { action: 'publish', roles: ['reviewer'], target: 'posts', value: 'own' },
   ],
   ownership: { field: 'createdBy' },
   roles: { seed: devRoleSeeds },

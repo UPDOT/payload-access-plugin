@@ -30,4 +30,10 @@ describe('combineAccess', () => {
     expect(combineAccess(false, whereB)).toBe(false)
     expect(combineAccess(whereA, false)).toBe(false)
   })
+
+  it('treats null and undefined app results as a refusal', () => {
+    expect(combineAccess(null as never, whereB)).toBe(false)
+    expect(combineAccess(undefined as never, true)).toBe(false)
+    expect(combineAccess(whereA, undefined as never)).toBe(false)
+  })
 })

@@ -5,7 +5,8 @@ import type { AccessResult } from 'payload'
  * the other side, and two `Where` results are joined with `and`.
  */
 export const combineAccess = (app: AccessResult, role: AccessResult): AccessResult => {
-  if (app === false || role === false) {
+  // Any falsy result (false, null, undefined) is a refusal.
+  if (!app || !role) {
     return false
   }
   if (app === true) {

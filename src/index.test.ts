@@ -92,4 +92,25 @@ describe('accessPlugin', () => {
     expect(await field.access.create({ req: reqWith(0) } as never)).toBe(true)
     expect(await field.access.create({ req: reqWith(3) } as never)).toBe(false)
   })
+
+  it('wraps governed access only when enabled', () => {
+    const appRead = () => true
+    const config = (): Config =>
+      ({
+        ...baseConfig(),
+        collections: [
+          ...(baseConfig().collections ?? []),
+          { slug: 'orders', access: { read: appRead }, fields: [] },
+        ],
+        globals: [{ slug: 'settings', access: { read: appRead }, fields: [] }],
+      }) as unknown as Config
+    const off = accessPlugin({ enabled: false, users: 'staff' as never })(config())
+    expect(find(off, 'orders').access?.read).toBe(appRead)
+    expect(off.globals?.[0].access?.read).toBe(appRead)
+    expect(find(off, 'roles').access?.read).not.toBe(appRead)
+
+    const on = accessPlugin({ users: 'staff' as never })(config())
+    expect(find(on, 'orders').access?.read).not.toBe(appRead)
+    expect(on.globals?.[0].access?.read).not.toBe(appRead)
+  })
 })
