@@ -9,6 +9,7 @@ export type RoleRow = {
   name: string
   permissions: RolePermissions
   slug: string
+  updatedAt: string
 }
 
 const group = (permissions: RolePermissions, kind: Kind) =>
@@ -82,17 +83,25 @@ export const lockedValue = (
   return found
 }
 
-export type StaleTarget = { kind: Kind; slug: string }
+/** A target, or one action of a still-present target, that role JSON names but the app lacks. */
+export type StaleTarget = { action?: string; kind: Kind; slug: string }
 
-/** Targets named in any role's JSON that the app no longer governs. */
+/** Targets and actions named in any role's JSON that the app no longer governs. */
 export const staleTargets = (roles: RoleRow[], schema: SchemaResponse): StaleTarget[] => {
   const seen = new Map<string, StaleTarget>()
   for (const role of roles) {
     for (const kind of ['collection', 'global'] as const) {
-      for (const slug of Object.keys(group(role.permissions, kind) ?? {})) {
+      for (const [slug, actions] of Object.entries(group(role.permissions, kind) ?? {})) {
         const known = schema.targets[slug]
         if (!known || known.kind !== kind) {
           seen.set(`${kind}:${slug}`, { slug, kind })
+          continue
+        }
+        const names = known.actions.map((action) => action.name)
+        for (const action of Object.keys(actions ?? {})) {
+          if (!names.includes(action)) {
+            seen.set(`${kind}:${slug}:${action}`, { slug, action, kind })
+          }
         }
       }
     }
@@ -100,8 +109,17 @@ export const staleTargets = (roles: RoleRow[], schema: SchemaResponse): StaleTar
   return [...seen.values()]
 }
 
-/** "read: all, update: own" for a stale target in one role. */
-export const describeStale = (permissions: RolePermissions, target: StaleTarget): string =>
-  Object.entries(group(permissions, target.kind)?.[target.slug] ?? {})
+/** What a role stores for a stale target or action, such as "read: all, update: own". */
+export const describeStale = (permissions: RolePermissions, target: StaleTarget): string => {
+  const actions = group(permissions, target.kind)?.[target.slug] ?? {}
+  return Object.entries(actions)
+    .filter(([action]) => target.action === undefined || action === target.action)
     .map(([action, scope]) => `${action}: ${scope}`)
     .join(', ')
+}
+
+/** True when the role changed on the server after this page loaded it. */
+export const hasConflict = (
+  loadedUpdatedAt: string,
+  currentUpdatedAt: string | undefined,
+): boolean => currentUpdatedAt !== undefined && currentUpdatedAt !== loadedUpdatedAt

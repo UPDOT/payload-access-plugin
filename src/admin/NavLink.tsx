@@ -2,7 +2,8 @@ import type { ServerProps } from 'payload'
 
 import { canManageRoles } from '../access/manage.js'
 import { optionsOf } from '../access/resolve.js'
-import styles from './styles.module.css'
+import { translations } from '../i18n.js'
+import { NavLinkClient } from './NavLinkClient.js'
 
 /** The nav link to the access screen. Renders only for users who may manage roles. */
 export const NavLink = async ({ payload, user }: ServerProps) => {
@@ -11,10 +12,11 @@ export const NavLink = async ({ payload, user }: ServerProps) => {
   if (!user || !(await canManageRoles(req, opts))) {
     return null
   }
-  const href = `${payload.config.routes.admin}${opts.admin.path}`
   return (
-    <a className={`nav__link ${styles.navLink}`} href={href} id="nav-access-plugin">
-      <span className="nav__link-label">{opts.admin.label}</span>
-    </a>
+    <NavLinkClient
+      group={opts.admin.group}
+      href={`${payload.config.routes.admin}${opts.admin.path}`}
+      label={opts.admin.label ?? translations(opts.i18n).title}
+    />
   )
 }

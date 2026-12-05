@@ -28,6 +28,7 @@ export const devRoleSeeds: NonNullable<NonNullable<AccessPluginOptions['roles']>
 ]
 
 export const accessOptions: AccessPluginOptions = {
+  admin: { group: 'Security' },
   defaultRoles: ['author'],
   enabled: true,
   locks: [

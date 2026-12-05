@@ -166,3 +166,9 @@
 .empty {
   color: var(--theme-elevation-800);
 }
+
+.groupName {
+  color: var(--theme-elevation-800);
+  font-size: 0.875rem;
+  font-weight: 400;
+}

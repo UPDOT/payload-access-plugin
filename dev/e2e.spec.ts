@@ -37,12 +37,17 @@ const prepare = async (request: APIRequestContext) => {
   const legacy = {
     name: 'E2E legacy',
     slug: legacySlug,
-    permissions: { collections: { 'old-collection': { read: 'all' } } },
+    permissions: {
+      collections: { 'old-collection': { read: 'all' }, posts: { 'retired-action': 'all' } },
+    },
   }
-  if (!(await roleBySlug(request, legacySlug))) {
-    const created = await request.post('/api/roles', { data: legacy })
-    expect(created.ok()).toBe(true)
-  }
+  const existingLegacy = await roleBySlug(request, legacySlug)
+  const written = existingLegacy
+    ? await request.patch(`/api/roles/${existingLegacy.id}`, {
+        data: { permissions: legacy.permissions },
+      })
+    : await request.post('/api/roles', { data: legacy })
+  expect(written.ok()).toBe(true)
 
   const existing = await request.get(`/api/users?where[email][equals]=${authorEmail}&limit=1`)
   const users = ((await existing.json()) as { docs: Doc[] }).docs
@@ -79,8 +84,8 @@ test.describe('the access matrix', () => {
     for (const name of ['Admin', 'Editor', 'Author']) {
       await expect(table.getByRole('columnheader', { name: new RegExp(`^${name}`) })).toBeVisible()
     }
-    await expect(table.getByRole('rowheader', { name: /^orders/ })).toBeVisible()
-    await expect(table.getByRole('rowheader', { name: /^posts/ })).toBeVisible()
+    await expect(table.getByRole('rowheader', { name: /^orders \(/ })).toBeVisible()
+    await expect(table.getByRole('rowheader', { name: /^posts \(/ })).toBeVisible()
 
     const lockedPublish = page.getByRole('button', { name: /^Author · posts · Publish/ })
     await expect(lockedPublish).toBeDisabled()
@@ -120,12 +125,12 @@ test.describe('the access matrix', () => {
   test('hides rows where every role is the same with "Show only differences"', async ({ page }) => {
     const sameEverywhere = page.getByRole('rowheader', { name: 'Delete' }).first()
     await expect(sameEverywhere).toBeVisible()
-    await expect(page.getByRole('rowheader', { name: /^orders/ })).toBeVisible()
+    await expect(page.getByRole('rowheader', { name: /^orders \(/ })).toBeVisible()
 
     await page.getByRole('checkbox', { name: 'Show only differences' }).check()
 
-    await expect(page.getByRole('rowheader', { name: /^orders/ })).toHaveCount(0)
-    await expect(page.getByRole('rowheader', { name: /^posts/ })).toBeVisible()
+    await expect(page.getByRole('rowheader', { name: /^orders \(/ })).toHaveCount(0)
+    await expect(page.getByRole('rowheader', { name: /^posts \(/ })).toBeVisible()
   })
 
   test('filters by role', async ({ page }) => {
@@ -136,6 +141,9 @@ test.describe('the access matrix', () => {
 
   test('marks targets that are no longer in the app', async ({ page }) => {
     await expect(page.getByRole('rowheader', { name: /old-collection/ })).toContainText(
+      'No longer in the app',
+    )
+    await expect(page.getByRole('rowheader', { name: /posts · retired-action/ })).toContainText(
       'No longer in the app',
     )
   })
@@ -166,5 +174,9 @@ test('a super admin sees the Access nav link', async ({ page, request }) => {
   await prepare(request)
   await signIn(page, devUser.email, devUser.password)
   await page.goto('/admin')
-  await expect(page.getByRole('link', { name: 'Access' })).toBeVisible()
+  const link = page.getByRole('link', { name: 'Access' })
+  await expect(link).toBeVisible()
+  await expect(
+    page.locator('.nav-group', { hasText: 'Security' }).getByRole('link', { name: 'Access' }),
+  ).toBeVisible()
 })

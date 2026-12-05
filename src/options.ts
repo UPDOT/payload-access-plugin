@@ -16,7 +16,7 @@ export type TargetLabels = Record<
 >
 
 export type NormalizedOptions = {
-  admin: { group?: string; label: string; path: string }
+  admin: { group?: string; label?: string; path: string }
   cacheTtlMs: number
   customActions: CustomAction[]
   defaultRoles: string[]
@@ -236,7 +236,7 @@ export const normalizeOptions = (
   return {
     admin: {
       ...(options.admin?.group ? { group: options.admin.group } : {}),
-      label: options.admin?.label ?? 'Access',
+      ...(options.admin?.label ? { label: options.admin.label } : {}),
       path: options.admin?.path ?? '/access',
     },
     cacheTtlMs: (options.cache?.ttlSeconds ?? 30) * 1000,

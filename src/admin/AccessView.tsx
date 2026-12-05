@@ -14,7 +14,7 @@ import styles from './styles.module.css'
 export const AccessView = async ({ initPageResult }: AdminViewServerProps) => {
   const { req } = initPageResult
   const opts = optionsOf(req)
-  const labels = translations(req.i18n?.language, opts.i18n)
+  const labels = translations(opts.i18n)
 
   if (!req.user || !(await canManageRoles(req, opts))) {
     return (
@@ -41,6 +41,7 @@ export const AccessView = async ({ initPageResult }: AdminViewServerProps) => {
       name?: string
       permissions?: unknown
       slug?: string
+      updatedAt?: string
     }
     return {
       id: role.id,
@@ -51,13 +52,14 @@ export const AccessView = async ({ initPageResult }: AdminViewServerProps) => {
         typeof role.permissions === 'object' && role.permissions !== null
           ? (role.permissions as Record<string, never>)
           : {},
+      updatedAt: role.updatedAt ?? '',
     }
   })
 
   return (
     <Gutter>
       <div className={styles.page} data-access-screen>
-        <h1>{opts.admin.label}</h1>
+        <h1>{opts.admin.label ?? labels.title}</h1>
         <p className={styles.subtitle}>{labels.subtitle}</p>
         <Matrix labels={labels} roles={roles} schema={buildSchema(opts)} />
       </div>

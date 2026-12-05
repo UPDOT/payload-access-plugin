@@ -202,7 +202,7 @@ describe('normalizeOptions', () => {
   it('fills in scalar defaults', () => {
     const n = norm({}, config)
     expect(n).toMatchObject({
-      admin: { label: 'Access', path: '/access' },
+      admin: { path: '/access' },
       cacheTtlMs: 30000,
       defaultRoles: [],
       enabled: true,

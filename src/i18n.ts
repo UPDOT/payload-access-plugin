@@ -2,8 +2,10 @@
 export type Translations = {
   all: string
   allGroups: string
+  changeLine: string
   changesSummary: string
   collectionsGroup: string
+  conflict: string
   discard: string
   filterDifferences: string
   filterGroup: string
@@ -27,8 +29,11 @@ export type Translations = {
 export const defaultTranslations: Translations = {
   all: 'all',
   allGroups: 'All groups',
+  changeLine: '{role} · {target} · {action}: {from} to {to}',
   changesSummary: 'Unsaved changes',
   collectionsGroup: 'Collections',
+  conflict:
+    '{name} was changed by someone else. Reload the page to see their changes; your edits to it are kept here.',
   discard: 'Discard changes',
   filterDifferences: 'Show only differences',
   filterGroup: 'Group',
@@ -49,8 +54,8 @@ export const defaultTranslations: Translations = {
   title: 'Access',
 }
 
-/** The strings for a language. English is the only built-in one; overrides win. */
-export const translations = (_lang?: string, overrides?: Partial<Translations>): Translations => ({
+/** The English defaults with the app's `i18n` option merged over them. */
+export const translations = (overrides?: Partial<Translations>): Translations => ({
   ...defaultTranslations,
   ...overrides,
 })

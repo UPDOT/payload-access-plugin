@@ -3,7 +3,15 @@ import { describe, expect, test } from 'vitest'
 import type { SchemaResponse } from '../endpoints/schema.js'
 import type { RoleRow } from './model.js'
 
-import { cellValue, lockedValue, nextValue, setCell, staleTargets } from './model.js'
+import {
+  cellValue,
+  describeStale,
+  hasConflict,
+  lockedValue,
+  nextValue,
+  setCell,
+  staleTargets,
+} from './model.js'
 
 describe('nextValue', () => {
   test('cycles none, all, own, none where own is possible', () => {
@@ -65,7 +73,14 @@ describe('lockedValue', () => {
 describe('staleTargets', () => {
   test('lists targets in role JSON that the schema does not have', () => {
     const schema = {
-      targets: { posts: { actions: [], fields: [], kind: 'collection', label: 'posts' } },
+      targets: {
+        posts: {
+          actions: [{ name: 'read', label: 'Read' }],
+          fields: [],
+          kind: 'collection',
+          label: 'posts',
+        },
+      },
     } as unknown as SchemaResponse
     const roles: RoleRow[] = [
       {
@@ -74,8 +89,56 @@ describe('staleTargets', () => {
         slug: 'a',
         locked: false,
         permissions: { collections: { 'old-collection': { read: 'all' }, posts: { read: 'all' } } },
+        updatedAt: '2026-01-01T00:00:00.000Z',
       },
     ]
     expect(staleTargets(roles, schema)).toEqual([{ slug: 'old-collection', kind: 'collection' }])
+  })
+})
+
+describe('stale actions', () => {
+  const schema = {
+    targets: {
+      posts: {
+        actions: [{ name: 'read', label: 'Read' }],
+        fields: [],
+        kind: 'collection',
+        label: 'posts',
+      },
+    },
+  } as unknown as SchemaResponse
+  const role = (permissions: RoleRow['permissions']): RoleRow => ({
+    id: 1,
+    name: 'A',
+    slug: 'a',
+    locked: false,
+    permissions,
+    updatedAt: 'x',
+  })
+
+  test('reports a stored action the target no longer has', () => {
+    const roles = [role({ collections: { posts: { read: 'all', retired: 'own' } } })]
+    const stale = staleTargets(roles, schema)
+    expect(stale).toEqual([{ slug: 'posts', action: 'retired', kind: 'collection' }])
+    expect(describeStale(roles[0].permissions, stale[0])).toBe('retired: own')
+  })
+
+  test('keeps the stale action in the JSON when a live cell is edited', () => {
+    const next = setCell(
+      { collections: { posts: { read: 'all', retired: 'own' } } },
+      'collection',
+      'posts',
+      'read',
+      'none',
+    )
+    expect(next).toEqual({ collections: { posts: { retired: 'own' } } })
+  })
+})
+
+describe('hasConflict', () => {
+  test('is true only when the server stamp differs from the loaded one', () => {
+    expect(hasConflict('a', 'b')).toBe(true)
+    expect(hasConflict('a', 'a')).toBe(false)
+    expect(hasConflict('a', undefined)).toBe(false)
   })
 })

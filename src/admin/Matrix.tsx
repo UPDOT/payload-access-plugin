@@ -11,7 +11,15 @@ import type { Kind, RoleRow } from './model.js'
 import { format } from '../i18n.js'
 import { MatrixCell } from './MatrixCell.js'
 import { MatrixFilters } from './MatrixFilters.js'
-import { cellValue, describeStale, lockedValue, nextValue, setCell, staleTargets } from './model.js'
+import {
+  cellValue,
+  describeStale,
+  hasConflict,
+  lockedValue,
+  nextValue,
+  setCell,
+  staleTargets,
+} from './model.js'
 import styles from './styles.module.css'
 
 type Props = {
@@ -51,6 +59,9 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
     group: '',
     hiddenRoles: [],
   })
+  const [stamps, setStamps] = useState<Record<string, string>>(() =>
+    Object.fromEntries(roles.map((role) => [String(role.id), role.updatedAt])),
+  )
   const [saving, setSaving] = useState(false)
 
   const valueLabels: Record<Scope, string> = { all: labels.all, none: labels.none, own: labels.own }
@@ -127,11 +138,21 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
   const save = async () => {
     setSaving(true)
     const nextSaved = { ...saved }
+    const nextStamps = { ...stamps }
     let count = 0
     for (const id of changedRoleIds) {
       const role = roles.find((r) => String(r.id) === id)
+      const url = `${serverURL}${api}/${schema.rolesSlug}/${id}`
       try {
-        const response = await fetch(`${serverURL}${api}/${schema.rolesSlug}/${id}`, {
+        const current = await fetch(`${url}?depth=0`, { credentials: 'include' })
+        if (current.ok) {
+          const { updatedAt } = (await current.json()) as { updatedAt?: string }
+          if (hasConflict(stamps[id] ?? '', updatedAt)) {
+            toast.error(format(labels.conflict, { name: role?.name ?? id }))
+            continue
+          }
+        }
+        const response = await fetch(url, {
           body: JSON.stringify({ permissions: drafts[id] }),
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
@@ -143,7 +164,13 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
           }
           throw new Error(body.errors?.[0]?.message ?? response.statusText)
         }
+        const { doc } = (await response.json().catch(() => ({}))) as {
+          doc?: { updatedAt?: string }
+        }
         nextSaved[id] = drafts[id]
+        if (doc?.updatedAt) {
+          nextStamps[id] = doc.updatedAt
+        }
         count += 1
       } catch (error) {
         toast.error(
@@ -155,6 +182,7 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
       }
     }
     setSaved(nextSaved)
+    setStamps(nextStamps)
     setSaving(false)
     if (count > 0) {
       toast.success(format(labels.saved, { count }))
@@ -195,8 +223,15 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
           <ul>
             {changes.map((change) => (
               <li key={`${change.roleId}:${change.slug}:${change.action}`}>
-                {roleName(change.roleId)} · {schema.targets[change.slug]?.label} · {change.action}:{' '}
-                {valueLabels[change.from]} to {valueLabels[change.to]}
+                {format(labels.changeLine, {
+                  action:
+                    schema.targets[change.slug]?.actions.find((a) => a.name === change.action)
+                      ?.label ?? change.action,
+                  from: valueLabels[change.from],
+                  role: roleName(change.roleId),
+                  target: schema.targets[change.slug]?.label ?? change.slug,
+                  to: valueLabels[change.to],
+                })}
               </li>
             ))}
           </ul>
@@ -219,7 +254,7 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
             <tbody key={`${target.kind}:${target.slug}`}>
               <tr className={styles.group}>
                 <th colSpan={visibleRoles.length + 1} scope="rowgroup">
-                  {target.label} <span className={styles.stale}>({target.group})</span>
+                  {target.label} <span className={styles.groupName}>({target.group})</span>
                 </th>
               </tr>
               {target.rows.map((row) => (
@@ -263,9 +298,10 @@ export const Matrix = ({ labels, roles, schema }: Props) => {
           {stale.length > 0 && !filters.group && !filters.differences && (
             <tbody>
               {stale.map((target) => (
-                <tr key={`${target.kind}:${target.slug}`}>
+                <tr key={`${target.kind}:${target.slug}:${target.action ?? ''}`}>
                   <th className={styles.rowHeader} scope="row">
-                    {target.slug} <span className={styles.stale}>{labels.noLongerInApp}</span>
+                    {target.action ? `${target.slug} · ${target.action}` : target.slug}{' '}
+                    <span className={styles.stale}>{labels.noLongerInApp}</span>
                   </th>
                   {visibleRoles.map((role) => (
                     <td className={styles.stale} key={role.id}>
