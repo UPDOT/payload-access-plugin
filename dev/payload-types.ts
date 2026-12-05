@@ -137,6 +137,7 @@ export interface UserAuthOperations {
  */
 export interface User {
   id: number;
+  createdBy?: (number | null) | User;
   roles?: (number | Role)[] | null;
   updatedAt: string;
   createdAt: string;
@@ -189,6 +190,11 @@ export interface Post {
   title?: string | null;
   body?: string | null;
   secretNote?: string | null;
+  internalCode?: string | null;
+  seo?: {
+    metaTitle?: string | null;
+  };
+  createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -200,6 +206,7 @@ export interface Post {
 export interface Page {
   id: number;
   title?: string | null;
+  createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -210,6 +217,7 @@ export interface Page {
  */
 export interface Media {
   id: number;
+  createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -230,6 +238,7 @@ export interface Order {
   id: number;
   total?: number | null;
   status?: string | null;
+  createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -240,6 +249,7 @@ export interface Order {
 export interface Customer {
   id: number;
   name?: string | null;
+  createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -342,6 +352,7 @@ export interface PayloadMigration {
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
+  createdBy?: T;
   roles?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -369,6 +380,13 @@ export interface PostsSelect<T extends boolean = true> {
   title?: T;
   body?: T;
   secretNote?: T;
+  internalCode?: T;
+  seo?:
+    | T
+    | {
+        metaTitle?: T;
+      };
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -379,6 +397,7 @@ export interface PostsSelect<T extends boolean = true> {
  */
 export interface PagesSelect<T extends boolean = true> {
   title?: T;
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -388,6 +407,7 @@ export interface PagesSelect<T extends boolean = true> {
  * via the `definition` "media_select".
  */
 export interface MediaSelect<T extends boolean = true> {
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -407,6 +427,7 @@ export interface MediaSelect<T extends boolean = true> {
 export interface OrdersSelect<T extends boolean = true> {
   total?: T;
   status?: T;
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -416,6 +437,7 @@ export interface OrdersSelect<T extends boolean = true> {
  */
 export interface CustomersSelect<T extends boolean = true> {
   name?: T;
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }

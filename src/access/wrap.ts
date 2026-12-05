@@ -15,6 +15,7 @@ import { decide } from '../core/decide.js'
 import { idsOf } from '../hooks/guardrails.js'
 import { asCollection } from '../slug.js'
 import { combineAccess } from './combine.js'
+import { wrapFields } from './fields.js'
 import { getPermissions } from './resolve.js'
 
 type Args = {
@@ -166,7 +167,11 @@ export const wrapCollectionAccess = (
       action === 'create' || action === 'update',
     )
   }
-  return { ...collection, access: access as CollectionConfig['access'] }
+  return {
+    ...collection,
+    access: access as CollectionConfig['access'],
+    fields: wrapFields(collection.fields, collection.slug, opts),
+  }
 }
 
 /** `final = appAccess AND roleAccess` on each action of a governed global. */
@@ -182,5 +187,9 @@ export const wrapGlobalAccess = (global: GlobalConfig, opts: NormalizedOptions):
       action === 'update',
     )
   }
-  return { ...global, access: access as GlobalConfig['access'] }
+  return {
+    ...global,
+    access: access as GlobalConfig['access'],
+    fields: wrapFields(global.fields, global.slug, opts),
+  }
 }

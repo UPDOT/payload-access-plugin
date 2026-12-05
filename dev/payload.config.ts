@@ -77,6 +77,8 @@ const buildDevConfig = async () => {
           { name: 'title', type: 'text' },
           { name: 'body', type: 'textarea' },
           { name: 'secretNote', type: 'text' },
+          { name: 'internalCode', type: 'text', access: { read: () => false } },
+          { name: 'seo', type: 'group', fields: [{ name: 'metaTitle', type: 'text' }] },
         ],
         versions: { drafts: true },
       },

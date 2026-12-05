@@ -78,37 +78,52 @@ const fieldEntry = (field: Field, path: string, out: { label: string; path: stri
   out.push({ label: textOf((field as { label?: unknown }).label, path), path })
 }
 
+/**
+ * Walks the governable fields with their dotted paths: named fields, named groups and tabs
+ * (prefixed), unnamed rows, collapsibles and tabs (flattened), `ui` skipped. Arrays and blocks
+ * are one entry. `visit` may return a replacement for a leaf field; the tree is rebuilt around it.
+ */
+export const mapFields = (
+  fields: Field[],
+  prefix: string,
+  visit: (field: Field, path: string) => Field | void,
+): Field[] =>
+  fields.map((field): Field => {
+    if (field.type === 'ui') {
+      return field
+    }
+    if (field.type === 'tabs') {
+      return {
+        ...field,
+        tabs: field.tabs.map((tab) => ({
+          ...tab,
+          fields: mapFields(
+            tab.fields,
+            'name' in tab && tab.name ? `${prefix}${tab.name}.` : prefix,
+            visit,
+          ),
+        })),
+      }
+    }
+    if (!('name' in field) || !field.name) {
+      return 'fields' in field && Array.isArray(field.fields)
+        ? ({ ...field, fields: mapFields(field.fields, prefix, visit) } as Field)
+        : field
+    }
+    if (field.type === 'group') {
+      return { ...field, fields: mapFields(field.fields, `${prefix}${field.name}.`, visit) }
+    }
+    return visit(field, `${prefix}${field.name}`) ?? field
+  })
+
 const collectFields = (
   fields: Field[],
   prefix: string,
   out: { label: string; path: string }[],
 ): void => {
-  for (const field of fields) {
-    if (field.type === 'ui') {
-      continue
-    }
-    if (field.type === 'tabs') {
-      for (const tab of field.tabs) {
-        if ('name' in tab && tab.name) {
-          collectFields(tab.fields, `${prefix}${tab.name}.`, out)
-        } else {
-          collectFields(tab.fields, prefix, out)
-        }
-      }
-      continue
-    }
-    if (!('name' in field) || !field.name) {
-      if ('fields' in field && Array.isArray(field.fields)) {
-        collectFields(field.fields, prefix, out)
-      }
-      continue
-    }
-    if (field.type === 'group') {
-      collectFields(field.fields, `${prefix}${field.name}.`, out)
-      continue
-    }
-    fieldEntry(field, `${prefix}${field.name}`, out)
-  }
+  mapFields(fields, prefix, (field, path) => {
+    fieldEntry(field, path, out)
+  })
 }
 
 const isInternal = (slug: string): boolean => slug.startsWith('payload-')
