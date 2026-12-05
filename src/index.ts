@@ -2,12 +2,17 @@ import type { CollectionConfig, Config } from 'payload'
 
 import type { AccessPluginOptions } from './types.js'
 
+import { roleCacheHooks } from './access/resolve.js'
+import { wrapCollectionAccess, wrapGlobalAccess } from './access/wrap.js'
 import { rolesCollection } from './collections/roles.js'
+import { ownerField } from './fields/owner.js'
 import { userRolesField } from './fields/userRoles.js'
 import { userGuardrails } from './hooks/guardrails.js'
 import { normalizeOptions } from './options.js'
 import { seedRoles } from './seed.js'
 
+export { can } from './access/can.js'
+export { getPermissions } from './access/resolve.js'
 export type { AccessPluginOptions, CustomAction, Lock, RoleSeed } from './types.js'
 
 export const accessPlugin =
@@ -25,26 +30,52 @@ export const accessPlugin =
     }
 
     const withRoles = collections.map((collection): CollectionConfig => {
-      if (!opts.usersSlugs.includes(collection.slug)) {
-        return collection
+      let next = collection
+      const owner = opts.ownership[collection.slug]
+      if (owner && !next.fields.some((f) => 'name' in f && f.name === owner)) {
+        next = { ...next, fields: [...next.fields, ownerField(owner, opts)] }
       }
-      const guard = userGuardrails(opts, collection.slug)
-      return {
-        ...collection,
-        fields: [...collection.fields, userRolesField(opts)],
-        hooks: {
-          ...collection.hooks,
-          beforeChange: [...(collection.hooks?.beforeChange ?? []), guard.beforeChange],
-          beforeDelete: [...(collection.hooks?.beforeDelete ?? []), guard.beforeDelete],
-          beforeOperation: [...(collection.hooks?.beforeOperation ?? []), guard.beforeOperation],
-        },
+      if (opts.usersSlugs.includes(next.slug)) {
+        const guard = userGuardrails(opts, next.slug)
+        next = {
+          ...next,
+          fields: [...next.fields, userRolesField(opts)],
+          hooks: {
+            ...next.hooks,
+            beforeChange: [...(next.hooks?.beforeChange ?? []), guard.beforeChange],
+            beforeDelete: [...(next.hooks?.beforeDelete ?? []), guard.beforeDelete],
+            beforeOperation: [...(next.hooks?.beforeOperation ?? []), guard.beforeOperation],
+          },
+        }
       }
+      return opts.enabled && Object.hasOwn(opts.targets.collections, next.slug)
+        ? wrapCollectionAccess(next, opts)
+        : next
     })
+
+    const globals = (config.globals ?? []).map((global) =>
+      opts.enabled && Object.hasOwn(opts.targets.globals, global.slug)
+        ? wrapGlobalAccess(global, opts)
+        : global,
+    )
+
+    const roles = rolesCollection(opts, options.roles?.overrides)
+    const cacheHooks = roleCacheHooks()
+    const rolesWithCache: CollectionConfig = {
+      ...roles,
+      hooks: {
+        ...roles.hooks,
+        afterChange: [...(roles.hooks?.afterChange ?? []), cacheHooks.afterChange],
+        afterDelete: [...(roles.hooks?.afterDelete ?? []), cacheHooks.afterDelete],
+      },
+    }
 
     const appOnInit = config.onInit
     return {
       ...config,
-      collections: [...withRoles, rolesCollection(opts, options.roles?.overrides)],
+      collections: [...withRoles, rolesWithCache],
+      custom: { ...config.custom, accessPlugin: opts },
+      ...(config.globals ? { globals } : {}),
       onInit: async (payload) => {
         await appOnInit?.(payload)
         await seedRoles(payload, opts)

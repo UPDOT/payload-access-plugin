@@ -20,7 +20,7 @@ const refuse = (message: string): never => {
   throw new APIError(message, 403)
 }
 
-const idsOf = (value: unknown): Id[] =>
+export const idsOf = (value: unknown): Id[] =>
   Array.isArray(value)
     ? value
         .map((item) => (typeof item === 'object' && item !== null ? (item as { id: Id }).id : item))
@@ -33,7 +33,7 @@ const sameIds = (a: Id[], b: Id[]): boolean => {
   return left.length === right.length && left.every((id, i) => id === right[i])
 }
 
-const loadRoles = async (req: PayloadRequest, opts: NormalizedOptions, ids: Id[]) => {
+export const loadRoles = async (req: PayloadRequest, opts: NormalizedOptions, ids: Id[]) => {
   if (ids.length === 0) {
     return []
   }

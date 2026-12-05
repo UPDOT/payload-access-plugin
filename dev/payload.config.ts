@@ -94,6 +94,7 @@ const buildDevConfig = async () => {
       },
       {
         slug: 'orders',
+        access: { delete: () => false },
         fields: [
           { name: 'total', type: 'number' },
           { name: 'status', type: 'text' },

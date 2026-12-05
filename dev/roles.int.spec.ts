@@ -43,6 +43,19 @@ const actingAs = async (id: number | string) => {
   return { ...user, collection: 'users' as const }
 }
 
+/** A role that lets its holder manage users documents, but not roles (that is manageRoles). */
+const usersEditorRole = async () => {
+  const role = await payload.create({
+    collection: 'roles',
+    data: {
+      name: unique('Users editor'),
+      slug: unique('users-editor'),
+      permissions: { collections: { users: { create: 'all', read: 'all', update: 'all' } } },
+    },
+  })
+  return role.id
+}
+
 const rolesOf = async (id: number | string) => {
   const user = await payload.findByID({ id, collection: 'users', depth: 0 })
   return (user.roles ?? []).map((r) => (typeof r === 'object' ? r.id : r)).sort()
@@ -182,7 +195,7 @@ describe('roles', () => {
   test("a user without manageRoles can't change roles, their own included", async () => {
     const authorId = await roleId('author')
     const adminRole = await roleId('admin')
-    const author = await makeUser([authorId])
+    const author = await makeUser([authorId, await usersEditorRole()])
     await payload.update({
       id: author.id,
       collection: 'users',
@@ -190,7 +203,8 @@ describe('roles', () => {
       overrideAccess: false,
       user: await actingAs(author.id),
     })
-    expect(await rolesOf(author.id)).toEqual([authorId])
+    expect(await rolesOf(author.id)).toContain(authorId)
+    expect(await rolesOf(author.id)).not.toContain(adminRole)
 
     const other = await makeUser([authorId])
     await payload.update({
@@ -212,7 +226,7 @@ describe('roles', () => {
         roles: [await roleId('admin')],
       },
       overrideAccess: false,
-      user: await actingAs((await makeUser([await roleId('author')])).id),
+      user: await actingAs((await makeUser([await usersEditorRole()])).id),
     })
     expect(await rolesOf(created.id)).toEqual([await roleId('author')])
   })
