@@ -15,6 +15,7 @@ import { seedRoles } from './seed.js'
 
 export { can } from './access/can.js'
 export { getPermissions } from './access/resolve.js'
+export type { Translations } from './i18n.js'
 export type { AccessPluginOptions, CustomAction, Lock, RoleSeed } from './types.js'
 
 export const accessPlugin =
@@ -75,6 +76,25 @@ export const accessPlugin =
     const appOnInit = config.onInit
     return {
       ...config,
+      admin: opts.enabled
+        ? {
+            ...config.admin,
+            components: {
+              ...config.admin?.components,
+              afterNavLinks: [
+                ...(config.admin?.components?.afterNavLinks ?? []),
+                'payload-access-plugin/rsc#NavLink',
+              ],
+              views: {
+                ...config.admin?.components?.views,
+                accessPlugin: {
+                  Component: 'payload-access-plugin/rsc#AccessView',
+                  path: opts.admin.path as `/${string}`,
+                },
+              },
+            },
+          }
+        : config.admin,
       collections: [...withRoles, rolesWithCache],
       custom: { ...config.custom, accessPlugin: opts },
       endpoints: [

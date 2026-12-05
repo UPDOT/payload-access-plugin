@@ -1,6 +1,7 @@
 import type { CollectionConfig, CollectionSlug, GlobalSlug } from 'payload'
 
 import type { Lock, RolePermissions } from './core/types.js'
+import type { Translations } from './i18n.js'
 
 type Targets<TSlug extends string> = { exclude?: TSlug[]; include?: TSlug[] } | true | TSlug[]
 
@@ -46,7 +47,7 @@ export type AccessPluginOptions = {
     globals?: Targets<GlobalSlug>
   }
   /** Translation overrides. */
-  i18n?: Record<string, unknown>
+  i18n?: Partial<Translations>
   /** Code-level values the matrix shows and cannot change. Locks win over role data. */
   locks?: Lock[]
   /** Who may edit roles and assign them. Defaults to superAdmin. */

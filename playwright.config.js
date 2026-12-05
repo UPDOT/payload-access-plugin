@@ -14,6 +14,9 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   testDir: './dev',
   testMatch: '**/e2e.spec.{ts,js}',
+  /* The dev server compiles each route on first visit, which is slow. */
+  timeout: 120_000,
+  expect: { timeout: 20_000 },
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -41,6 +44,7 @@ export default defineConfig({
   webServer: {
     command: 'bun run dev',
     reuseExistingServer: true,
+    timeout: 240_000,
     url: 'http://localhost:3000/admin',
   },
 })

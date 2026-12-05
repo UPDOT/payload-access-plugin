@@ -1,6 +1,7 @@
 import type { CollectionConfig, Config, Field, GlobalConfig } from 'payload'
 
 import type { KnownTargets, Lock } from './core/types.js'
+import type { Translations } from './i18n.js'
 import type { AccessPluginOptions, CustomAction, RoleSeed } from './types.js'
 
 export type TargetLabels = Record<
@@ -20,6 +21,7 @@ export type NormalizedOptions = {
   customActions: CustomAction[]
   defaultRoles: string[]
   enabled: boolean
+  i18n: Partial<Translations>
   labels: TargetLabels
   locks: Lock[]
   manageRoles: (user: unknown) => boolean
@@ -241,6 +243,7 @@ export const normalizeOptions = (
     customActions,
     defaultRoles: options.defaultRoles ?? [],
     enabled: options.enabled ?? true,
+    i18n: options.i18n ?? {},
     labels,
     locks: options.locks ?? [],
     manageRoles,

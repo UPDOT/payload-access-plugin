@@ -53,7 +53,11 @@ const buildDatabase = async (): Promise<Config['db']> => {
   }
 
   const dbFile = path.resolve(dirname, 'test.db')
-  fs.rmSync(dbFile, { force: true })
+  // Tests start from a clean file. The dev server builds this config once per bundle, so it must
+  // not delete a file another bundle already has open.
+  if (process.env.VITEST) {
+    fs.rmSync(dbFile, { force: true })
+  }
   return sqliteAdapter({ client: { url: `file:${dbFile}` } })
 }
 
