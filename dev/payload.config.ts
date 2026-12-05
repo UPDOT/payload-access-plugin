@@ -88,9 +88,9 @@ const buildDevConfig = async () => {
             name: 'appGuarded',
             type: 'text',
             access: {
-              update: async (args) => {
+              update: (args) => {
                 fieldAccessCalls.push(args as unknown as Record<string, unknown>)
-                return false
+                return Promise.resolve(false)
               },
             },
           },
