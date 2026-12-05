@@ -42,7 +42,7 @@
         "vitest": "4.0.18",
       },
       "peerDependencies": {
-        "payload": "^3.84.0",
+        "payload": "^3.90.0",
       },
     },
   },

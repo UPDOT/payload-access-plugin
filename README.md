@@ -18,7 +18,7 @@ pnpm add payload-access-plugin
 bun add payload-access-plugin
 ```
 
-Peer dependency: `payload ^3.84.0`.
+Peer dependency: `payload ^3.90.0`.
 
 ## Quick start
 
@@ -186,11 +186,11 @@ Payload's own `/api/access` keeps working and reflects the wrapped rules.
 
 | payload-access-plugin | Payload   | Database adapters tested  |
 | --------------------- | --------- | ------------------------- |
-| 0.1.x                 | `^3.84.0` | SQLite, Postgres, MongoDB |
+| 0.1.x                 | `^3.90.0` | SQLite, Postgres, MongoDB |
 
-CI runs the integration tests on Payload 3.84.1 and 3.94.2 against all three adapters. Payload 4 is not supported yet.
+CI runs the integration tests on Payload 3.90.0 and 3.94.2 against all three adapters. Payload 4 is not supported yet.
 
-Field rules hide a field from reads and writes on every supported version. Payload only rejects `sort` on a field the user cannot read from 3.88.0; on 3.84.0 to 3.87.x a user who can read the collection can still order its results by a hidden field, which leaks the order of the hidden values. Use Payload 3.88.0 or later if that matters to you. Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
+Payload 3.90.0 is the minimum because earlier 3.x releases do not pass the incoming data to collection update access on bulk (where-based) updates, so the plugin could not enforce the publish permission there, and before 3.88.0 a user could sort by a field their role hides. Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 
 ## Contributing
 

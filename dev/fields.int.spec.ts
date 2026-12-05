@@ -1,8 +1,6 @@
 import type { Payload } from 'payload'
 
 import config from '@payload-config'
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { getPayload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
@@ -13,13 +11,6 @@ import { stopTestDb } from './payload.config.js'
 
 let payload: Payload
 
-const payloadVersion = (
-  JSON.parse(
-    readFileSync(path.resolve(import.meta.dirname, '../node_modules/payload/package.json'), 'utf8'),
-  ) as { version: string }
-).version
-const [major, minor] = payloadVersion.split('.').map(Number)
-const sortOnHiddenFieldIsRejected = major > 3 || (major === 3 && minor >= 88)
 let counter = 0
 
 const unique = (prefix: string) => `${prefix}-${Date.now()}-${(counter += 1)}`
@@ -432,9 +423,7 @@ describe('field permissions', () => {
       expect(await outcome({ where: { secretNote: { equals: 'zzz' } } })).toBe('rejected')
     })
 
-    // Payload only rejects sorting on a field the user cannot read from 3.88.0. Earlier versions
-    // order by the hidden value, which leaks it to a user who can read the collection.
-    test.skipIf(!sortOnHiddenFieldIsRejected)('sort on a hidden field is rejected', async () => {
+    test('sort on a hidden field is rejected', async () => {
       const outcome = await probe()
       expect(await outcome({ sort: 'secretNote' })).toBe('rejected')
       expect(await outcome({ sort: '-secretNote' })).toBe('rejected')
