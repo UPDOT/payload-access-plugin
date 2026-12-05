@@ -38,7 +38,7 @@
     "dev": "next dev dev --turbo",
     "dev:generate-importmap": "bun run dev:payload generate:importmap",
     "dev:generate-types": "bun run dev:payload generate:types",
-    "dev:payload": "cross-env PAYLOAD_CONFIG_PATH=./dev/payload.config.ts payload",
+    "dev:payload": "cross-env PAYLOAD_CONFIG_PATH=./dev/payload.config.ts TSX_TSCONFIG_PATH=./dev/tsconfig.json payload",
     "generate:importmap": "bun run dev:generate-importmap",
     "generate:types": "bun run dev:generate-types",
     "lint": "eslint",
