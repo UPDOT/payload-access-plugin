@@ -188,7 +188,9 @@ Payload's own `/api/access` keeps working and reflects the wrapped rules.
 | --------------------- | --------- | ------------------------- |
 | 0.1.x                 | `^3.84.0` | SQLite, Postgres, MongoDB |
 
-CI runs the integration tests on Payload 3.84.1 and 3.94.2 against all three adapters. Payload 4 is not supported yet. Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
+CI runs the integration tests on Payload 3.84.1 and 3.94.2 against all three adapters. Payload 4 is not supported yet.
+
+Field rules hide a field from reads and writes on every supported version. Payload only rejects `sort` on a field the user cannot read from 3.88.0; on 3.84.0 to 3.87.x a user who can read the collection can still order its results by a hidden field, which leaks the order of the hidden values. Use Payload 3.88.0 or later if that matters to you. Node `^22.23.5 || ^24.22.3 || >=26.13.1`.
 
 ## Contributing
 
