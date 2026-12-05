@@ -1,6 +1,6 @@
 {
   "name": "payload-access-plugin",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Editable roles and an access matrix for Payload CMS",
   "license": "MIT",
   "type": "module",
