@@ -81,7 +81,7 @@ accessPlugin({
   govern?: {                              // what appears in the matrix and is enforced
     collections?: true | CollectionSlug[] | { include?, exclude? }   // default all except roles and Payload internals
     globals?: true | GlobalSlug[] | { include?, exclude? }
-    fields?: boolean | Record<CollectionSlug | GlobalSlug, string[]> // field-level rows; default named top-level fields
+    fields?: boolean | Record<CollectionSlug | GlobalSlug, string[]> // field-level rows; default every named field, including those nested in named groups and named tabs (not only top-level ones; an array or blocks field is one entry)
   }
   actions?: CustomAction[]                // app-defined, e.g. { name: 'publish', label, appliesTo }
   ownership?: Record<CollectionSlug, string> | { field: string }    // enables "own" scope; plugin adds a createdBy field when asked
