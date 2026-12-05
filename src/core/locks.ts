@@ -26,14 +26,14 @@ export const applyLocks = (
   for (const [key, scope] of resolved.scopes) {
     const [kind, slug, ...rest] = key.split(':')
     const group = kind === 'collection' ? targets.collections : targets.globals
-    if (group[slug]?.includes(rest.join(':'))) {
+    if (Object.hasOwn(group, slug) && group[slug].includes(rest.join(':'))) {
       scopes.set(key, scope)
     }
   }
   const fields = new Map<string, FieldRule>()
   for (const [key, rule] of resolved.fields) {
     const [slug, ...rest] = key.split(':')
-    if (targets.fields[slug]?.includes(rest.join(':'))) {
+    if (Object.hasOwn(targets.fields, slug) && targets.fields[slug].includes(rest.join(':'))) {
       fields.set(key, rule)
     }
   }

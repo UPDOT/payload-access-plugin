@@ -29,7 +29,8 @@ const guard =
 
 /** Never wrapped: the owner field and the users roles field are the plugin's own. */
 const reserved = (slug: string, path: string, opts: NormalizedOptions): boolean =>
-  opts.ownership[slug] === path || (opts.usersSlugs.includes(slug) && path === 'roles')
+  (Object.hasOwn(opts.ownership, slug) && opts.ownership[slug] === path) ||
+  (opts.usersSlugs.includes(slug) && path === 'roles')
 
 /**
  * Wraps `access.read` (hidden is false) and `access.create` / `access.update` (hidden or
@@ -41,7 +42,7 @@ export const wrapFields = (
   opts: NormalizedOptions,
   prefix = '',
 ): Field[] => {
-  const governed = opts.targets.fields[slug]
+  const governed = Object.hasOwn(opts.targets.fields, slug) ? opts.targets.fields[slug] : undefined
   if (!governed?.length) {
     return fields
   }

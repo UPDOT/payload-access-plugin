@@ -240,4 +240,19 @@ describe('normalizeOptions', () => {
     expect(n.labels.posts.actions).toContainEqual({ name: 'export', label: 'Export data' })
     expect(n.labels.posts.fields[0]).toEqual({ label: 'title', path: 'title' })
   })
+
+  it('treats a collection named like an Object.prototype member as ordinary', () => {
+    const cfg = {
+      collections: [collection('users', { auth: true }), collection('constructor')],
+    } as Config
+    const n = norm(
+      { govern: { fields: { posts: ['title'] } }, ownership: { posts: 'author' } },
+      cfg,
+    )
+    expect(n.targets.fields).not.toHaveProperty('constructor')
+    expect(n.ownership).toEqual({})
+    const m = norm({ ownership: { users: 'self' } }, cfg)
+    expect(m.ownership).toEqual({ users: 'self' })
+    expect(m.targets.collections).toHaveProperty('constructor')
+  })
 })

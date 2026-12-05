@@ -86,3 +86,19 @@ describe('locks', () => {
     expect(decide(out, 'collection', 'posts', 'publish')).toBe('all')
   })
 })
+
+describe('prototype keys in role data', () => {
+  const parse = (json: string) => JSON.parse(json) as Parameters<typeof mergeRoles>[0][number]
+
+  it.each(['constructor', '__proto__', 'toString'])(
+    'ignores a %s key under collections, globals and fields',
+    (name) => {
+      const role = parse(
+        `{"collections":{"${name}":{"read":"all"}},"globals":{"${name}":{"read":"all"}},"fields":{"${name}":{"title":"hidden"},"posts":{"${name}":"hidden"}}}`,
+      )
+      const out = applyLocks(mergeRoles([role]), [], [], targets)
+      expect(out.scopes.size).toBe(0)
+      expect(out.fields.size).toBe(0)
+    },
+  )
+})

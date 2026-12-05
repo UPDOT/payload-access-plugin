@@ -180,7 +180,7 @@ export const normalizeOptions = (
       const all: { label: string; path: string }[] = []
       collectFields(item.fields, '', all)
       if (governFields && typeof governFields === 'object') {
-        const wanted = governFields[slug] ?? []
+        const wanted = Object.hasOwn(governFields, slug) ? governFields[slug] : []
         fieldPaths = all.filter((f) => wanted.includes(f.path))
       } else {
         fieldPaths = all
@@ -219,7 +219,8 @@ export const normalizeOptions = (
   const own = options.ownership as Record<string, string> | undefined
   if (own) {
     for (const slug of Object.keys(targets.collections)) {
-      const field = typeof own.field === 'string' ? own.field : own[slug]
+      const field =
+        typeof own.field === 'string' ? own.field : Object.hasOwn(own, slug) ? own[slug] : undefined
       if (field) {
         ownership[slug] = field
       }

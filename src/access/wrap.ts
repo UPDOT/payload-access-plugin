@@ -24,6 +24,9 @@ type Args = {
   req: PayloadRequest
 } & AccessArgs
 
+const ownerFieldOf = (kind: TargetKind, slug: string, opts: NormalizedOptions) =>
+  kind === 'collection' && Object.hasOwn(opts.ownership, slug) ? opts.ownership[slug] : undefined
+
 const signedIn: Access = ({ req }) => Boolean(req.user)
 
 /** The where for documents the user owns, or false when `own` can't apply to this user. */
@@ -87,7 +90,7 @@ const publishAccess = async (
   if (scope === 'all') {
     return true
   }
-  const ownerField = kind === 'collection' ? opts.ownership[slug] : undefined
+  const ownerField = ownerFieldOf(kind, slug, opts)
   const owner = ownerWhere(args.req, ownerField, opts)
   if (scope === 'none' || owner === false) {
     return false
@@ -127,7 +130,7 @@ const wrapAction =
       return false
     }
     const resolved = await getPermissions(args.req, opts)
-    const ownerField = kind === 'collection' ? opts.ownership[slug] : undefined
+    const ownerField = ownerFieldOf(kind, slug, opts)
     let result = combineAccess(
       appResult,
       scopeToAccess(decide(resolved, kind, slug, action), args.req, ownerField, action, opts, kind),
