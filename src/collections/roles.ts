@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import type { NormalizedOptions } from '../options.js'
 
+import { canManageRoles } from '../access/manage.js'
 import { roleGuardrails, slugGuard } from '../hooks/guardrails.js'
 import { validatePermissions } from '../schema.js'
 
@@ -12,10 +13,10 @@ export const rolesCollection = (
   const collection: CollectionConfig = {
     slug: opts.rolesSlug,
     access: {
-      create: ({ req }) => opts.manageRoles(req.user),
-      delete: ({ req }) => opts.manageRoles(req.user),
+      create: ({ req }) => canManageRoles(req, opts),
+      delete: ({ req }) => canManageRoles(req, opts),
       read: ({ req }) => Boolean(req.user),
-      update: ({ req }) => opts.manageRoles(req.user),
+      update: ({ req }) => canManageRoles(req, opts),
     },
     admin: { useAsTitle: 'name' },
     fields: [

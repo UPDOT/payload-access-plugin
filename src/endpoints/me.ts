@@ -3,10 +3,10 @@ import type { Endpoint } from 'payload'
 import type { FieldRule, Scope } from '../core/types.js'
 import type { NormalizedOptions } from '../options.js'
 
+import { idsOf, loadRoles } from '../access/load.js'
 import { getPermissions } from '../access/resolve.js'
 import { decide } from '../core/decide.js'
 import { fieldRule } from '../core/merge.js'
-import { idsOf, loadRoles } from '../hooks/guardrails.js'
 
 export type MeResponse = {
   collections: Record<string, Record<string, Scope>>

@@ -12,6 +12,8 @@ import { APIError } from 'payload'
 
 import type { NormalizedOptions } from '../options.js'
 
+import { idsOf, loadRoles } from '../access/load.js'
+import { canManageRoles } from '../access/manage.js'
 import { asCollection } from '../slug.js'
 
 type Id = number | string
@@ -20,32 +22,10 @@ const refuse = (message: string): never => {
   throw new APIError(message, 403)
 }
 
-export const idsOf = (value: unknown): Id[] =>
-  Array.isArray(value)
-    ? value
-        .map((item) => (typeof item === 'object' && item !== null ? (item as { id: Id }).id : item))
-        .filter((id): id is Id => typeof id === 'string' || typeof id === 'number')
-    : []
-
 const sameIds = (a: Id[], b: Id[]): boolean => {
   const left = a.map(String).sort()
   const right = b.map(String).sort()
   return left.length === right.length && left.every((id, i) => id === right[i])
-}
-
-export const loadRoles = async (req: PayloadRequest, opts: NormalizedOptions, ids: Id[]) => {
-  if (ids.length === 0) {
-    return []
-  }
-  const { docs } = await req.payload.find({
-    collection: asCollection(opts.rolesSlug),
-    depth: 0,
-    overrideAccess: true,
-    pagination: false,
-    req,
-    where: { id: { in: ids } },
-  })
-  return docs
 }
 
 /** Guardrails on the roles collection. Kept on even when the plugin is disabled. */
@@ -235,7 +215,7 @@ export const userGuardrails = (
     if (operation === 'update') {
       newRoles = bulk.data?.roles
       // Without access to the field, Payload drops the change.
-      if (newRoles === undefined || (!bulk.overrideAccess && !opts.manageRoles(req.user))) {
+      if (newRoles === undefined || (!bulk.overrideAccess && !(await canManageRoles(req, opts)))) {
         return args
       }
     } else if (operation !== 'delete') {

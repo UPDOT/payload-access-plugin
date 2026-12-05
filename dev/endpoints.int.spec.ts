@@ -113,6 +113,38 @@ describe('GET /access-plugin/me', () => {
   })
 })
 
+describe('a user whose roles are ids (auth depth 0)', () => {
+  test('a super admin manager gets the schema and can update a role', async () => {
+    const created = await payload.create({
+      collection: 'users',
+      data: {
+        email: `${unique('u')}@example.com`,
+        password: 'test-password',
+        roles: [await roleId('admin')],
+      },
+    })
+    const raw = await payload.findByID({ id: created.id, collection: 'users', depth: 0 })
+    const user = { ...raw, collection: 'users' as const }
+    expect(typeof (user.roles as unknown[])[0]).not.toBe('object')
+
+    const { status } = await call('/access-plugin/schema', user as never)
+    expect(status).toBe(200)
+
+    const role = await payload.create({
+      collection: 'roles',
+      data: { name: unique('Role'), slug: unique('role'), permissions: {} },
+    })
+    const updated = await payload.update({
+      id: role.id,
+      collection: 'roles',
+      data: { description: 'edited by a depth 0 manager' },
+      overrideAccess: false,
+      user,
+    })
+    expect(updated.description).toBe('edited by a depth 0 manager')
+  })
+})
+
 describe('GET /access-plugin/schema', () => {
   test('refuses a signed-out request with 401', async () => {
     const { body, status } = await call('/access-plugin/schema')

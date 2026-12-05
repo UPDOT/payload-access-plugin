@@ -12,10 +12,10 @@ import type { Scope, TargetKind } from '../core/types.js'
 import type { NormalizedOptions } from '../options.js'
 
 import { decide } from '../core/decide.js'
-import { idsOf } from '../hooks/guardrails.js'
 import { asCollection } from '../slug.js'
 import { combineAccess } from './combine.js'
 import { wrapFields } from './fields.js'
+import { idsOf } from './load.js'
 import { getPermissions } from './resolve.js'
 
 type Args = {

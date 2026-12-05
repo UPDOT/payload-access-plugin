@@ -5,7 +5,7 @@ import type { NormalizedOptions } from '../options.js'
 
 import { applyLocks } from '../core/locks.js'
 import { mergeRoles } from '../core/merge.js'
-import { idsOf, loadRoles } from '../hooks/guardrails.js'
+import { idsOf, loadRoles } from './load.js'
 
 type Id = number | string
 type RoleDoc = { id: Id; permissions?: unknown; slug?: string }
@@ -122,4 +122,19 @@ export const getPermissions = (
   const permissions = compute(req, opts)
   context.accessPlugin = { permissions, userId }
   return permissions
+}
+
+/**
+ * The signed-in user with `roles` populated from role documents, whatever the auth depth.
+ * Null when signed out.
+ */
+export const populatedUser = async (
+  req: PayloadRequest,
+  opts: NormalizedOptions = optionsOf(req),
+): Promise<null | Record<string, unknown>> => {
+  const user = req.user as ({ roles?: unknown } & Record<string, unknown>) | null
+  if (!user) {
+    return null
+  }
+  return { ...user, roles: await roleDocs(req, opts, idsOf(user.roles)) }
 }
