@@ -366,4 +366,112 @@ describe('roles', () => {
     expect(claims.email).toBe(user.email)
     expect(claims).not.toHaveProperty('roles')
   })
+
+  describe('granting a super-admin role', () => {
+    const GRANT = 'Only a super admin can grant a super-admin role.'
+
+    /** A manager: passes manageRoles through the dev 'manager' slug, edits users, is no super admin. */
+    const makeManager = async () => {
+      const role = await payload.create({
+        collection: 'roles',
+        data: {
+          name: unique('Manager'),
+          slug: 'manager',
+          permissions: { collections: { users: { create: 'all', read: 'all', update: 'all' } } },
+        },
+      })
+      return makeUser([role.id])
+    }
+
+    /** Runs with a fresh manager and removes the manager and the 'manager' role afterwards. */
+    const withManager = async (run: (manager: { id: number }) => Promise<void>) => {
+      const manager = await makeManager()
+      try {
+        await run(manager)
+      } finally {
+        await payload.delete({ id: manager.id, collection: 'users' })
+        await payload.delete({ collection: 'roles', where: { slug: { equals: 'manager' } } })
+      }
+    }
+
+    test('a manager who is no super admin cannot grant admin, but can grant editor', async () => {
+      await withManager(async (manager) => {
+        const acting = await actingAs(manager.id)
+        const adminRole = await roleId('admin')
+        const editorRole = await roleId('editor')
+        const target = await makeUser([await roleId('author')])
+
+        await expect(
+          payload.update({
+            id: manager.id,
+            collection: 'users',
+            data: { roles: [...(await rolesOf(manager.id)), adminRole] },
+            overrideAccess: false,
+            user: acting,
+          }),
+        ).rejects.toMatchObject({ message: GRANT, status: 403 })
+        await expect(
+          payload.update({
+            id: target.id,
+            collection: 'users',
+            data: { roles: [adminRole] },
+            overrideAccess: false,
+            user: acting,
+          }),
+        ).rejects.toMatchObject({ message: GRANT, status: 403 })
+        await expect(
+          payload.create({
+            collection: 'users',
+            data: {
+              email: `${unique('u')}@example.com`,
+              password: 'test-password',
+              roles: [adminRole],
+            },
+            overrideAccess: false,
+            user: acting,
+          }),
+        ).rejects.toMatchObject({ message: GRANT, status: 403 })
+        await expect(
+          payload.update({
+            collection: 'users',
+            data: { roles: [adminRole] },
+            overrideAccess: false,
+            user: acting,
+            where: { id: { equals: target.id } },
+          }),
+        ).rejects.toMatchObject({ message: GRANT, status: 403 })
+        expect(await rolesOf(target.id)).toEqual([await roleId('author')])
+
+        await payload.update({
+          id: target.id,
+          collection: 'users',
+          data: { roles: [editorRole] },
+          overrideAccess: false,
+          user: acting,
+        })
+        expect(await rolesOf(target.id)).toEqual([editorRole])
+      })
+    })
+
+    test('a super admin can grant admin', async () => {
+      const adminRole = await roleId('admin')
+      const grantor = await makeUser([adminRole])
+      const target = await makeUser([await roleId('author')])
+      await payload.update({
+        id: target.id,
+        collection: 'users',
+        data: { roles: [adminRole] },
+        overrideAccess: false,
+        user: await actingAs(grantor.id),
+      })
+      expect(await rolesOf(target.id)).toEqual([adminRole])
+    })
+
+    test('trusted calls without a user or with overrideAccess may grant admin', async () => {
+      const adminRole = await roleId('admin')
+      const target = await makeUser([await roleId('author')])
+      await payload.update({ id: target.id, collection: 'users', data: { roles: [adminRole] } })
+      expect(await rolesOf(target.id)).toEqual([adminRole])
+    })
+  })
 })

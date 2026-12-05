@@ -36,6 +36,7 @@ export const accessOptions: AccessPluginOptions = {
     { action: 'publish', roles: ['admin', 'editor'], target: '*', value: 'allow' },
     { action: 'publish', roles: ['reviewer'], target: 'posts', value: 'own' },
   ],
+  manageRoles: (user) => hasRoleSlug(user, 'admin') || hasRoleSlug(user, 'manager'),
   ownership: { field: 'createdBy' },
   roles: { seed: devRoleSeeds },
   superAdmin: (user) => hasRoleSlug(user, 'admin'),

@@ -13,7 +13,7 @@ import { APIError } from 'payload'
 import type { NormalizedOptions } from '../options.js'
 
 import { idsOf, loadRoles } from '../access/load.js'
-import { canManageRoles } from '../access/manage.js'
+import { canManageRoles, isSuperAdmin } from '../access/manage.js'
 import { asCollection } from '../slug.js'
 
 type Id = number | string
@@ -132,6 +132,21 @@ export const noUsersYet = async (req: PayloadRequest, opts: NormalizedOptions) =
 }
 
 const NO_SUPER_ADMIN = 'At least one user must keep a super-admin role.'
+const GRANT_SUPER_ADMIN = 'Only a super admin can grant a super-admin role.'
+
+// beforeChange cannot see overrideAccess, so beforeOperation records it on the request context.
+const OVERRIDE_KEY = 'accessPluginOverrideAccess'
+
+/** Seeds and other trusted calls (no user, or overrideAccess) may grant any role. */
+const trusted = (req: PayloadRequest): boolean =>
+  !req.user || (req.context as Record<string, unknown>)[OVERRIDE_KEY] === true
+
+/** Refuses a roles change that makes a user a super admin, unless the actor is one. */
+const requireSuperAdminToGrant = async (req: PayloadRequest, opts: NormalizedOptions) => {
+  if (!(await isSuperAdmin(req, opts))) {
+    refuse(GRANT_SUPER_ADMIN)
+  }
+}
 
 const holdsSuperAdmin = async (
   req: PayloadRequest,
@@ -164,6 +179,13 @@ export const userGuardrails = (
         })
         data.roles = docs.map((doc) => doc.id)
       }
+      if (
+        !trusted(req) &&
+        idsOf(data.roles).length > 0 &&
+        (await holdsSuperAdmin(req, opts, data, data.roles))
+      ) {
+        await requireSuperAdminToGrant(req, opts)
+      }
       return data
     }
 
@@ -173,8 +195,16 @@ export const userGuardrails = (
     if (sameIds(idsOf(originalDoc.roles), idsOf(data.roles))) {
       return data
     }
+    const wasSuperAdmin = await holdsSuperAdmin(req, opts, originalDoc, originalDoc.roles)
     if (
-      (await holdsSuperAdmin(req, opts, originalDoc, originalDoc.roles)) &&
+      !wasSuperAdmin &&
+      !trusted(req) &&
+      (await holdsSuperAdmin(req, opts, originalDoc, data.roles))
+    ) {
+      await requireSuperAdminToGrant(req, opts)
+    }
+    if (
+      wasSuperAdmin &&
       !(await holdsSuperAdmin(req, opts, originalDoc, data.roles)) &&
       !(await anotherSuperAdmin(req, opts, { slug, ids: [originalDoc.id] }))
     ) {
@@ -208,6 +238,9 @@ export const userGuardrails = (
       overrideAccess?: boolean
       where?: Where
     }
+    if (operation === 'create' || operation === 'update') {
+      ;(req.context as Record<string, unknown>)[OVERRIDE_KEY] = bulk.overrideAccess === true
+    }
     if (bulk.id !== undefined || !bulk.where) {
       return args
     }
@@ -229,6 +262,16 @@ export const userGuardrails = (
       req,
       where: bulk.where,
     })
+    if (operation === 'update' && !trusted(req) && (await isSuperAdmin(req, opts)) === false) {
+      for (const doc of docs) {
+        if (
+          !(await holdsSuperAdmin(req, opts, doc, (doc as { roles?: unknown }).roles)) &&
+          (await holdsSuperAdmin(req, opts, doc, newRoles))
+        ) {
+          refuse(GRANT_SUPER_ADMIN)
+        }
+      }
+    }
     let lost = false
     for (const doc of docs) {
       if (await holdsSuperAdmin(req, opts, doc, (doc as { roles?: unknown }).roles)) {
