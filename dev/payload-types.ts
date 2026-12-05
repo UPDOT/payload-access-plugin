@@ -194,6 +194,13 @@ export interface Post {
   seo?: {
     metaTitle?: string | null;
   };
+  appGuarded?: string | null;
+  inRow?: string | null;
+  inCollapsible?: string | null;
+  meta?: {
+    inNamedTab?: string | null;
+  };
+  inUnnamedTab?: string | null;
   createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
@@ -386,6 +393,15 @@ export interface PostsSelect<T extends boolean = true> {
     | {
         metaTitle?: T;
       };
+  appGuarded?: T;
+  inRow?: T;
+  inCollapsible?: T;
+  meta?:
+    | T
+    | {
+        inNamedTab?: T;
+      };
+  inUnnamedTab?: T;
   createdBy?: T;
   updatedAt?: T;
   createdAt?: T;

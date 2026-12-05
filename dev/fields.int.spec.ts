@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import type { RolePermissions } from '../src/core/types.js'
 
+import { fieldAccessCalls } from './helpers/fieldAccessSpy.js'
 import { stopTestDb } from './payload.config.js'
 
 let payload: Payload
@@ -35,6 +36,23 @@ const userWith = async (fields: NonNullable<RolePermissions['fields']>) => {
     },
   })
   return actingAs((await makeUser([role.id])).id)
+}
+
+/** A user holding one role per entry of `fieldsPerRole`, each with full access to posts. */
+const userWithRoles = async (fieldsPerRole: NonNullable<RolePermissions['fields']>[]) => {
+  const ids: number[] = []
+  for (const fields of fieldsPerRole) {
+    const role = await payload.create({
+      collection: 'roles',
+      data: {
+        name: unique('Role'),
+        slug: unique('role'),
+        permissions: { collections: { posts: postsAll }, fields },
+      },
+    })
+    ids.push(role.id)
+  }
+  return actingAs((await makeUser(ids)).id)
 }
 
 const makeUser = async (roles: number[]) =>
@@ -185,5 +203,224 @@ describe('field permissions', () => {
     const user = await actingAs((await makeUser([role.id])).id)
     const settings = await payload.findGlobal({ slug: 'settings', overrideAccess: false, user })
     expect(settings).not.toHaveProperty('apiKey')
+  })
+
+  test('the owner field and the users roles field are never wrapped by field rules', async () => {
+    const user = await userWith({ posts: { createdBy: 'hidden' } })
+    const created = await payload.create({
+      collection: 'posts',
+      data: { title: 'owned' },
+      overrideAccess: false,
+      user,
+    })
+    const found = await payload.findByID({
+      id: created.id,
+      collection: 'posts',
+      depth: 0,
+      overrideAccess: false,
+      user,
+    })
+    expect((found as unknown as { createdBy: number }).createdBy).toBe(user.id)
+
+    const role = await payload.create({
+      collection: 'roles',
+      data: {
+        name: unique('Role'),
+        slug: unique('role'),
+        permissions: {
+          collections: { users: { read: 'all' } },
+          fields: { users: { roles: 'hidden' } },
+        },
+      },
+    })
+    const reader = await actingAs((await makeUser([role.id])).id)
+    const self = await payload.findByID({
+      id: reader.id,
+      collection: 'users',
+      depth: 0,
+      overrideAccess: false,
+      user: reader,
+    })
+    expect(self.roles).toEqual([role.id])
+  })
+
+  test('an async app field access that returns false wins and receives the original args', async () => {
+    const user = await userWith({})
+    const post = await payload.create({
+      collection: 'posts',
+      data: { appGuarded: 'original', title: 'guarded' },
+    })
+    fieldAccessCalls.length = 0
+    const updated = await payload.update({
+      id: post.id,
+      collection: 'posts',
+      data: { appGuarded: 'changed', title: 'guarded 2' },
+      overrideAccess: false,
+      user,
+    })
+    expect(updated.title).toBe('guarded 2')
+    expect(updated.appGuarded).toBe('original')
+    const call = fieldAccessCalls.find(
+      (c) => (c.doc as { id?: unknown } | undefined)?.id === post.id,
+    )
+    expect(call).toBeDefined()
+    expect(call?.req).toBeDefined()
+    expect(call?.doc).toMatchObject({ id: post.id, title: 'guarded' })
+    expect(call?.data).toMatchObject({ title: 'guarded 2' })
+    expect(call?.siblingData).toMatchObject({ title: 'guarded 2' })
+  })
+
+  test('fields in rows, collapsibles and named or unnamed tabs are governed under the right path', async () => {
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        inCollapsible: 'c',
+        inRow: 'r',
+        inUnnamedTab: 'u',
+        meta: { inNamedTab: 'n' },
+        title: 'layout',
+      },
+    })
+    const user = await userWith({
+      posts: {
+        inCollapsible: 'readOnly',
+        inRow: 'hidden',
+        inUnnamedTab: 'readOnly',
+        'meta.inNamedTab': 'hidden',
+      },
+    })
+    const found = await payload.findByID({
+      id: post.id,
+      collection: 'posts',
+      overrideAccess: false,
+      user,
+    })
+    expect(found).not.toHaveProperty('inRow')
+    expect(found.meta ?? {}).not.toHaveProperty('inNamedTab')
+    expect(found.inCollapsible).toBe('c')
+    expect(found.inUnnamedTab).toBe('u')
+
+    await payload.update({
+      id: post.id,
+      collection: 'posts',
+      data: {
+        inCollapsible: 'x',
+        inRow: 'x',
+        inUnnamedTab: 'x',
+        meta: { inNamedTab: 'x' },
+      },
+      overrideAccess: false,
+      user,
+    })
+    const stored = await payload.findByID({ id: post.id, collection: 'posts' })
+    expect(stored).toMatchObject({
+      inCollapsible: 'c',
+      inRow: 'r',
+      inUnnamedTab: 'u',
+      meta: { inNamedTab: 'n' },
+    })
+  })
+
+  test('a rule on the unprefixed name of a field in a named tab does nothing', async () => {
+    const post = await payload.create({
+      collection: 'posts',
+      data: { meta: { inNamedTab: 'n' }, title: 'tabbed' },
+    })
+    const user = await userWith({ posts: { inNamedTab: 'hidden' } })
+    const found = await payload.findByID({
+      id: post.id,
+      collection: 'posts',
+      overrideAccess: false,
+      user,
+    })
+    expect(found.meta?.inNamedTab).toBe('n')
+  })
+
+  test('with two roles a field is hidden only if both hide it', async () => {
+    const post = await seedPost()
+    const read = (user: Awaited<ReturnType<typeof actingAs>>) =>
+      payload.findByID({ id: post.id, collection: 'posts', overrideAccess: false, user })
+
+    const both = await userWithRoles([
+      { posts: { secretNote: 'hidden' } },
+      { posts: { secretNote: 'hidden' } },
+    ])
+    expect(await read(both)).not.toHaveProperty('secretNote')
+
+    const one = await userWithRoles([{ posts: { secretNote: 'hidden' } }, {}])
+    expect((await read(one)).secretNote).toBe('shh')
+
+    const mixed = await userWithRoles([
+      { posts: { secretNote: 'hidden' } },
+      { posts: { secretNote: 'readOnly' } },
+    ])
+    expect((await read(mixed)).secretNote).toBe('shh')
+  })
+
+  test('a readOnly global field refuses an update and keeps its value', async () => {
+    const role = await payload.create({
+      collection: 'roles',
+      data: {
+        name: unique('Role'),
+        slug: unique('role'),
+        permissions: {
+          fields: { settings: { apiKey: 'readOnly' } },
+          globals: { settings: { read: 'all', update: 'all' } },
+        },
+      },
+    })
+    const user = await actingAs((await makeUser([role.id])).id)
+    const before = await payload.findGlobal({ slug: 'settings' })
+    try {
+      await payload.updateGlobal({
+        slug: 'settings',
+        data: { apiKey: 'original-key', siteName: 'before' },
+      })
+      const updated = await payload.updateGlobal({
+        slug: 'settings',
+        data: { apiKey: 'changed-key', siteName: 'after' },
+        overrideAccess: false,
+        user,
+      })
+      expect(updated.siteName).toBe('after')
+      expect(updated.apiKey).toBe('original-key')
+      const stored = await payload.findGlobal({ slug: 'settings' })
+      expect(stored.apiKey).toBe('original-key')
+    } finally {
+      await payload.updateGlobal({
+        slug: 'settings',
+        data: { apiKey: before.apiKey ?? null, siteName: before.siteName ?? null },
+      })
+    }
+  })
+
+  test('where and sort on a hidden field reveal nothing', async () => {
+    const tag = unique('probe')
+    await payload.create({ collection: 'posts', data: { secretNote: 'a', title: tag } })
+    await payload.create({ collection: 'posts', data: { secretNote: 'b', title: tag } })
+    const user = await userWith({ posts: { secretNote: 'hidden' } })
+
+    const outcome = async (query: { sort?: string; where?: object }) => {
+      try {
+        const { docs } = await payload.find({
+          collection: 'posts',
+          overrideAccess: false,
+          user,
+          ...query,
+          where: { title: { equals: tag }, ...query.where },
+        } as Parameters<typeof payload.find>[0])
+        return docs.map((d) => d.id)
+      } catch {
+        return 'rejected'
+      }
+    }
+
+    expect(await outcome({ where: { secretNote: { equals: 'a' } } })).toEqual(
+      await outcome({ where: { secretNote: { equals: 'zzz' } } }),
+    )
+    expect(await outcome({ sort: 'secretNote' })).toEqual(await outcome({ sort: '-secretNote' }))
+    // Payload rejects both outright on the versions it supports.
+    expect(await outcome({ where: { secretNote: { equals: 'a' } } })).toBe('rejected')
+    expect(await outcome({ sort: 'secretNote' })).toBe('rejected')
   })
 })

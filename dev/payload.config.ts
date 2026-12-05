@@ -13,6 +13,7 @@ import sharp from 'sharp'
 import { fileURLToPath } from 'url'
 
 import { accessOptions } from './accessOptions.js'
+import { fieldAccessCalls } from './helpers/fieldAccessSpy.js'
 import { testEmailAdapter } from './helpers/testEmailAdapter.js'
 import { seed } from './seed.js'
 
@@ -83,6 +84,25 @@ const buildDevConfig = async () => {
           { name: 'secretNote', type: 'text' },
           { name: 'internalCode', type: 'text', access: { read: () => false } },
           { name: 'seo', type: 'group', fields: [{ name: 'metaTitle', type: 'text' }] },
+          {
+            name: 'appGuarded',
+            type: 'text',
+            access: {
+              update: async (args) => {
+                fieldAccessCalls.push(args as unknown as Record<string, unknown>)
+                return false
+              },
+            },
+          },
+          { type: 'row', fields: [{ name: 'inRow', type: 'text' }] },
+          { type: 'collapsible', fields: [{ name: 'inCollapsible', type: 'text' }], label: 'More' },
+          {
+            type: 'tabs',
+            tabs: [
+              { name: 'meta', fields: [{ name: 'inNamedTab', type: 'text' }] },
+              { fields: [{ name: 'inUnnamedTab', type: 'text' }], label: 'Plain' },
+            ],
+          },
         ],
         versions: { drafts: true },
       },
